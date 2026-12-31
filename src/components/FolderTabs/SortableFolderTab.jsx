@@ -1,3 +1,5 @@
+import { Input } from "@base-ui/react/input";
+import { Button } from "@base-ui/react/button";
 import React, { useCallback } from "react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import "./SortableFolderTab.css";
@@ -33,7 +35,7 @@ export default function SortableFolderTab({
 
   if (isEditing) {
     return (
-      <input
+      <Input
         ref={editInputRef}
         className={`folder-tab-wrap folder-tab folder-name-input ${isActive ? "is-active" : ""}`}
         data-folder-id={folder.id}
@@ -58,7 +60,7 @@ export default function SortableFolderTab({
   }
 
   return (
-    <button
+    <Button
       ref={sortableRef}
       className={`folder-tab-wrap folder-tab ${isActive ? "is-active" : ""} ${
         isDragging ? "folder-tab-placeholder" : ""
@@ -71,6 +73,6 @@ export default function SortableFolderTab({
       title={`${folder.label} - 더블클릭해서 이름 수정, Space로 들고 방향키로 이동`}
     >
       <span>{folder.label}</span>
-    </button>
+    </Button>
   );
 }

@@ -134,7 +134,11 @@ try {
     },
     "the todo toggle should use a round iOS-style indicator inside a full touch target",
   );
+  const progress = page.getByRole("progressbar", { name: "폴더 진행률" });
+  assert.equal(await progress.getAttribute("aria-valuemax"), "1");
+  assert.equal(await progress.getAttribute("aria-valuenow"), "0");
   await todoToggle.click();
+  assert.equal(await progress.getAttribute("aria-valuenow"), "1");
   const completedToggle = page.getByLabel("수정된 브라우저 할 일 미완료로 바꾸기");
   assert.equal(
     await completedToggle.count(),

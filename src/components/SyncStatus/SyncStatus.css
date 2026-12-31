@@ -2,7 +2,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -10,7 +12,8 @@
   color: var(--muted);
   font-size: 13px;
   font-weight: 800;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
 }
 
 .sync-status.is-error,
@@ -20,13 +23,14 @@
 }
 
 .sync-status button {
-  min-height: 28px;
+  flex: none;
+  min-height: 44px;
   padding: 0 8px;
   border: 1px solid currentColor;
   border-radius: 7px;
   background: transparent;
   color: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 900;
 }
 

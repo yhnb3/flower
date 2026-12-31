@@ -11,7 +11,7 @@
   overflow: hidden;
 }
 
-.mobile-folder-reorder-dialog::backdrop {
+.ui-backdrop:has(+ .mobile-folder-reorder-dialog) {
   background: var(--ink-overlay);
   backdrop-filter: blur(2px);
 }
@@ -94,7 +94,9 @@
   border: 0;
   border-right: 1px solid var(--line-soft);
   background: transparent;
-  color: var(--muted);
+  color: var(--ink);
+  background: var(--control-surface);
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
   cursor: grab;
   touch-action: none;
 }

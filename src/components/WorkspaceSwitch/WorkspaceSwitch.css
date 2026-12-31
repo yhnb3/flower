@@ -1,0 +1,52 @@
+.workspace-switch {
+  display: flex;
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--ui-border, var(--rule));
+  border-radius: 14px;
+  background: var(--control-surface);
+}
+.workspace-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.workspace-switch button[aria-pressed="true"] {
+  background: var(--paper-deep);
+  color: var(--accent-ink);
+  border-color: var(--line-strong);
+}
+.workspace-switch button[aria-pressed="false"]:hover {
+  color: var(--ink);
+  background: var(--quiet-surface);
+}
+@media (max-width: 760px) {
+  .workspace-switch {
+    width: 100%;
+  }
+  .workspace-switch button {
+    flex: 1 0 auto;
+    padding-inline: 5px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 400px) {
+  .workspace-switch button {
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+  .workspace-switch svg {
+    display: none;
+  }
+}

@@ -1,0 +1,37 @@
+.studio-select > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-select > span:last-child {
+  display: flex;
+}
+.studio-select-position {
+  z-index: 30;
+  max-width: min(420px, var(--available-width));
+}
+.studio-options {
+  min-width: var(--anchor-width);
+  max-height: min(360px, var(--available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line-muted);
+  border-radius: var(--radius-sm);
+  background: var(--paper-soft);
+  color: var(--ink);
+  box-shadow: var(--shadow-modal);
+}
+.studio-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.studio-option[data-highlighted] {
+  background: var(--paper-deep);
+  color: var(--accent-ink);
+}

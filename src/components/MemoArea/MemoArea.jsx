@@ -1,6 +1,7 @@
+import { Field } from "@base-ui/react/field";
+import { Button } from "@base-ui/react/button";
 import React, { useEffect, useLayoutEffect, useRef } from "react";
-import { Plus, Trash2 } from "lucide-react";
-import EmptyState from "../EmptyState/EmptyState.jsx";
+import { NotebookPen, Plus, Trash2 } from "lucide-react";
 import "./MemoArea.css";
 
 function useAutosizeTextarea(ref, value) {
@@ -14,7 +15,8 @@ function useAutosizeTextarea(ref, value) {
       ? Math.min(textarea.scrollHeight, maxHeight)
       : textarea.scrollHeight;
     textarea.style.height = `${nextHeight}px`;
-    textarea.style.overflowY = textarea.scrollHeight > nextHeight ? "auto" : "hidden";
+    textarea.style.overflowY =
+      textarea.scrollHeight > nextHeight ? "auto" : "hidden";
   }, [ref, value]);
 }
 
@@ -44,7 +46,9 @@ export default function MemoArea({
   return (
     <section className="memo-area" aria-label="메모">
       <form className="memo-add-row" onSubmit={onAdd}>
-        <textarea
+        <NotebookPen aria-hidden="true" size={19} />
+        <Field.Control
+          render={<textarea />}
           ref={draftInputRef}
           id="memo-input"
           aria-label="새 메모"
@@ -65,24 +69,19 @@ export default function MemoArea({
           placeholder="메모를 적어주세요"
           rows={1}
         />
-        <button type="submit">
+        <Button className="ui-button" type="submit">
           <Plus aria-hidden="true" size={18} />
           추가
-        </button>
+        </Button>
       </form>
 
-      {memos.length === 0 ? (
-        <EmptyState
-          title="메모가 없어요."
-          description="위 입력칸에 남겨둘 내용을 적어보세요."
-          variant="memo"
-        />
-      ) : (
+      {memos.length > 0 && (
         <ul className="memo-list" aria-label="메모 목록">
           {memos.map((memo) => (
             <li className="memo-item" key={memo.id}>
               {editingMemo === memo.id ? (
-                <textarea
+                <Field.Control
+                  render={<textarea />}
                   ref={editInputRef}
                   className="memo-edit-input"
                   aria-label="메모 수정"
@@ -96,7 +95,10 @@ export default function MemoArea({
                       event.preventDefault();
                       onCancelEdit();
                     }
-                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    if (
+                      event.key === "Enter" &&
+                      (event.metaKey || event.ctrlKey)
+                    ) {
                       event.preventDefault();
                       onCommitEdit();
                     }
@@ -104,7 +106,7 @@ export default function MemoArea({
                   rows={2}
                 />
               ) : (
-                <button
+                <Button
                   className="memo-content"
                   type="button"
                   onClick={() => onStartEditing(memo)}
@@ -112,16 +114,16 @@ export default function MemoArea({
                   title="클릭해서 메모 수정"
                 >
                   {memo.content}
-                </button>
+                </Button>
               )}
-              <button
+              <Button
                 className="delete-button"
                 type="button"
                 aria-label={`${memo.content} 삭제`}
                 onClick={() => onRemove(memo.id)}
               >
                 <Trash2 aria-hidden="true" size={18} />
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

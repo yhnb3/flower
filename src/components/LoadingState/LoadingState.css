@@ -1,13 +1,13 @@
 .loading-state-shell {
   display: grid;
-  place-items: center;
+  justify-items: center;
+  align-content: start;
 }
 
 .planner-skeleton {
   width: min(1120px, 100%);
 }
 
-.skeleton-line,
 .skeleton-tabs > div,
 .skeleton-sheet,
 .skeleton-sheet > div {
@@ -15,11 +15,17 @@
   animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 
-.skeleton-line.is-title {
-  width: 220px;
-  height: 48px;
+.loading-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 24px;
-  border-radius: var(--radius-sm);
+  font-size: clamp(26px, 4vw, 34px);
+}
+.loading-title [role="status"] {
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .skeleton-tabs {
@@ -53,13 +59,15 @@
 @media (max-width: 760px) {
   .skeleton-sheet {
     grid-template-columns: minmax(0, 1fr);
-    min-height: 640px;
-    padding: 72px 18px 18px;
+    min-height: 0;
+    padding: 54px 18px 18px;
+  }
+  .skeleton-sheet > div {
+    min-height: 132px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-line,
   .skeleton-tabs > div,
   .skeleton-sheet,
   .skeleton-sheet > div {

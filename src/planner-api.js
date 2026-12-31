@@ -57,7 +57,13 @@ async function parseResponse(response) {
   return body;
 }
 
-export function createPlannerApi({ getToken, fetchImpl = fetch }) {
+export function createPlannerApi({
+  getToken,
+  fetchImpl = fetch,
+  endpoint = "/api/planner",
+  parse = parsePlannerState,
+  expectedAccount,
+}) {
   async function authenticatedRequest(options = {}) {
     const token = await getToken();
     if (!token) {
@@ -65,11 +71,12 @@ export function createPlannerApi({ getToken, fetchImpl = fetch }) {
     }
 
     try {
-      return await fetchImpl("/api/planner", {
+      return await fetchImpl(endpoint, {
         cache: "no-store",
         ...options,
         headers: {
           ...options.headers,
+          ...(expectedAccount ? { "X-Weekly-Account": expectedAccount } : {}),
           Authorization: `Bearer ${token}`,
         },
       });
@@ -80,10 +87,24 @@ export function createPlannerApi({ getToken, fetchImpl = fetch }) {
   }
 
   return {
-    async load() {
-      const body = await parseResponse(await authenticatedRequest({ method: "GET" }));
+    async history(revision = "list") {
+      const body = await parseResponse(await authenticatedRequest({
+        method: "GET", headers: { "X-Weekly-History": String(revision) },
+      }));
+      if (revision === "list") {
+        if (!Array.isArray(body.versions)) throw new Error("INVALID_HISTORY");
+        return body.versions;
+      }
+      return parse(body.data);
+    },
+
+    async load(knownRevision) {
+      const headers = knownRevision === undefined ? {} :
+        { "X-Weekly-Revision": String(parseRevision(knownRevision)) };
+      const body = await parseResponse(await authenticatedRequest({ method: "GET", headers }));
+      if (body.unchanged && body.revision === knownRevision) return null;
       return {
-        data: body.data === null ? null : parsePlannerState(body.data),
+        data: body.data === null ? null : parse(body.data),
         revision: parseRevision(body.revision),
         updatedAt: typeof body.updatedAt === "string" ? body.updatedAt : null,
       };
@@ -94,7 +115,7 @@ export function createPlannerApi({ getToken, fetchImpl = fetch }) {
         await authenticatedRequest({
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ data: parsePlannerState(data), revision: parseRevision(revision) }),
+          body: JSON.stringify({ data: parse(data), revision: parseRevision(revision) }),
         }),
       );
       return {

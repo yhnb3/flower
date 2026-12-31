@@ -1,3 +1,4 @@
+import { Button } from "@base-ui/react/button";
 import React, { useEffect, useMemo, useRef } from "react";
 import { ArrowRight, Undo2 } from "lucide-react";
 import EmptyState from "../EmptyState/EmptyState.jsx";
@@ -76,7 +77,7 @@ export default function OpenTasksOverview({
           <span role="status" aria-live="polite">
             {recentCompletion.title}을 완료했어요.
           </span>
-          <button
+          <Button
             ref={undoButtonRef}
             type="button"
             aria-label="완료 실행 취소"
@@ -84,7 +85,7 @@ export default function OpenTasksOverview({
           >
             <Undo2 aria-hidden="true" size={17} />
             실행 취소
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -107,14 +108,14 @@ export default function OpenTasksOverview({
                   <h2 id={`open-tasks-folder-${groupIndex}`}>{folder.label}</h2>
                   <span>{folderTasks.length}개</span>
                 </div>
-                <button
+                <Button
                   type="button"
                   aria-label={`${folder.label} 폴더로 이동`}
                   onClick={() => onOpenFolder(folder.id)}
                 >
                   폴더로 이동
                   <ArrowRight aria-hidden="true" size={17} />
-                </button>
+                </Button>
               </header>
 
               <ul className="open-tasks-stack" aria-label={`${folder.label} 폴더 미완료 할 일`}>

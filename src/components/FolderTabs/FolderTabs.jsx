@@ -1,3 +1,4 @@
+import { Button } from "@base-ui/react/button";
 import React, { useEffect, useRef, useState } from "react";
 import { DragDropProvider, DragOverlay } from "@dnd-kit/react";
 import { isSortable } from "@dnd-kit/react/sortable";
@@ -125,7 +126,7 @@ export default function FolderTabs({
           isMobileReorderLayout ? "is-coarse-pointer" : ""
         }`}
       >
-        <button
+        <Button
           className={`folder-overview-mobile ${isOverviewActive ? "is-active" : ""}`}
           type="button"
           onClick={onOpenOverview}
@@ -134,9 +135,9 @@ export default function FolderTabs({
         >
           미완료
           <strong>{openTaskCount}</strong>
-        </button>
+        </Button>
         {isMobileReorderLayout && folders.length > 1 ? (
-          <button
+          <Button
             ref={mobileReorderTriggerRef}
             type="button"
             aria-label="폴더 순서 변경"
@@ -145,13 +146,13 @@ export default function FolderTabs({
           >
             <ArrowUpDown aria-hidden="true" size={17} />
             순서 변경
-          </button>
+          </Button>
         ) : null}
       </div>
 
       <DragDropProvider sensors={folderTabSensors} onDragEnd={handleDragEnd}>
         <nav className="folder-tabs" aria-label="할 일 보기 및 폴더">
-          <button
+          <Button
             className={`folder-tab-wrap folder-tab folder-overview-tab ${
               isOverviewActive ? "is-active" : ""
             }`}
@@ -162,7 +163,7 @@ export default function FolderTabs({
           >
             <span>미완료</span>
             <strong>{openTaskCount}</strong>
-          </button>
+          </Button>
           <div ref={tabsRef} className="folder-tabs-scroll">
             <span className="visually-hidden" aria-live="polite">
               {reorderAnnouncement}
@@ -184,10 +185,10 @@ export default function FolderTabs({
                 onCancelFolderEdit={onCancelFolderEdit}
               />
             ))}
-            <button className="folder-add-tab" type="button" onClick={onAddFolder}>
+            <Button className="folder-add-tab" type="button" onClick={onAddFolder}>
               <Plus aria-hidden="true" size={18} />
               새 폴더
-            </button>
+            </Button>
           </div>
         </nav>
         <DragOverlay className="folder-tab-drag-overlay">

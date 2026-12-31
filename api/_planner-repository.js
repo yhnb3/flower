@@ -1,7 +1,16 @@
 import { connect } from "@tursodatabase/serverless";
 
-const createPlannerTableSql = `
-  CREATE TABLE IF NOT EXISTS planner_state (
+export function createPlannerRepository(environment = process.env, connectImpl = connect) {
+  return createRepository("planner_state", environment, connectImpl);
+}
+
+export function createWeeklyRepository(environment = process.env, connectImpl = connect) {
+  return createRepository("weekly_planner_state", environment, connectImpl);
+}
+
+function createRepository(table, environment, connectImpl) {
+  const createPlannerTableSql = `
+  CREATE TABLE IF NOT EXISTS ${table} (
     user_id TEXT PRIMARY KEY,
     payload TEXT NOT NULL,
     revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
@@ -9,23 +18,22 @@ const createPlannerTableSql = `
   )
 `;
 
-const insertPlannerSql = `
-  INSERT INTO planner_state (user_id, payload, revision)
+  const insertPlannerSql = `
+  INSERT INTO ${table} (user_id, payload, revision)
   VALUES (?, ?, 1)
   ON CONFLICT(user_id) DO NOTHING
   RETURNING revision, updated_at AS updatedAt
 `;
 
-const updatePlannerSql = `
-  UPDATE planner_state SET
+  const updatePlannerSql = `
+  UPDATE ${table} SET
     payload = ?,
-    revision = planner_state.revision + 1,
+    revision = ${table}.revision + 1,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
   WHERE user_id = ? AND revision = ?
   RETURNING revision, updated_at AS updatedAt
 `;
 
-export function createPlannerRepository(environment = process.env, connectImpl = connect) {
   let connection;
   let schemaReady;
 
@@ -40,10 +48,29 @@ export function createPlannerRepository(environment = process.env, connectImpl =
     return connection;
   }
 
+  async function initialize() {
+    const db = getConnection();
+    await db.run(createPlannerTableSql);
+    if (table !== "weekly_planner_state") return;
+    await db.run(`CREATE TABLE IF NOT EXISTS weekly_planner_history (
+      user_id TEXT NOT NULL, revision INTEGER NOT NULL,
+      payload TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, revision)
+    )`);
+    // Archive and replace in the same SQLite statement. An archive failure
+    // aborts the write, and failed revision checks never create a backup.
+    await db.run(`CREATE TRIGGER IF NOT EXISTS weekly_archive_before_update
+      BEFORE UPDATE ON weekly_planner_state
+      BEGIN
+        INSERT INTO weekly_planner_history (user_id, revision, payload, updated_at)
+        VALUES (OLD.user_id, OLD.revision, OLD.payload, OLD.updated_at);
+        DELETE FROM weekly_planner_history
+        WHERE user_id = OLD.user_id AND revision <= OLD.revision - 30;
+      END`);
+  }
+
   async function ensureSchema() {
-    schemaReady ??= getConnection()
-      .run(createPlannerTableSql)
-      .catch((caughtError) => {
+    schemaReady ??= initialize().catch((caughtError) => {
         schemaReady = undefined;
         throw caughtError;
       });
@@ -51,12 +78,28 @@ export function createPlannerRepository(environment = process.env, connectImpl =
   }
 
   return {
-    async get(userId) {
+    async history(userId, revision) {
+      await ensureSchema();
+      if (revision === "list") {
+        const row = await getConnection().get(
+          `SELECT json_group_array(json_object('revision',revision,'updatedAt',updated_at)) AS versions
+           FROM (SELECT revision, updated_at FROM weekly_planner_history
+             WHERE user_id = ? ORDER BY revision DESC)`, userId);
+        return JSON.parse(row.versions);
+      }
+      const row = await getConnection().get(
+        "SELECT payload FROM weekly_planner_history WHERE user_id = ? AND revision = ?",
+        userId, revision);
+      return row ? JSON.parse(row.payload) : null;
+    },
+
+    async get(userId, knownRevision = -1) {
       await ensureSchema();
       const row = await getConnection().get(
-        `SELECT payload, revision, updated_at AS updatedAt
-         FROM planner_state
+        `SELECT CASE WHEN revision != ? THEN payload END AS payload, revision, updated_at AS updatedAt
+         FROM ${table}
          WHERE user_id = ?`,
+        knownRevision,
         userId,
       );
       if (!row) return null;

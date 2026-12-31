@@ -5,10 +5,16 @@
 
 .topbar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.topbar h1 {
+  font-size: 34px;
+  letter-spacing: -0.035em;
 }
 
 .topbar-actions {
@@ -16,6 +22,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
 .folder-board {
@@ -25,14 +33,13 @@
 .folder-sheet {
   position: relative;
   z-index: 1;
-  min-height: 520px;
   padding: 28px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--paper);
 }
 
-.folder-sheet::before {
+.folder-sheet.is-overview::before {
   position: absolute;
   inset: 18px;
   z-index: -1;
@@ -100,27 +107,25 @@
 
 @media (max-width: 760px) {
   .topbar h1 {
-    font-size: 31px;
+    font-size: clamp(22px, 6.6vw, 27px);
   }
 
   .topbar {
-    align-items: flex-start;
-    flex-direction: column;
+    margin-bottom: 14px;
   }
 
   .topbar-actions {
-    width: 100%;
     flex-wrap: wrap;
-    justify-content: flex-start;
+    margin-left: auto;
+    gap: 8px;
   }
 
   .folder-sheet {
-    min-height: 640px;
-    padding: 18px;
+    padding: 14px;
   }
 
   .folder-sheet.is-overview {
-    min-height: 0;
+    padding: 18px;
   }
 
   .folder-bottom-actions {
@@ -129,5 +134,116 @@
 
   .folder-delete-button {
     min-height: 44px;
+  }
+}
+
+.topbar .workspace-switch {
+  margin-right: auto;
+  margin-left: 14px;
+}
+@media (max-width: 760px) {
+  .topbar .workspace-switch {
+    order: 3;
+    margin: 0;
+  }
+}
+.studio-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: var(--ui-radius);
+  padding-inline: 10px;
+  margin-right: auto;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+}
+.task-note:has(.studio-task) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: 6px;
+}
+.studio-task {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+.studio-task:hover,
+.studio-link:hover {
+  background: var(--paper-tab);
+}
+.folder-tab.is-active span {
+  font-weight: 850;
+}
+.folder-tab:not(.is-active):hover {
+  color: var(--ink);
+  background: var(--paper-soft);
+}
+.folder-board .task-note:has(.studio-task) {
+  padding: 10px;
+  min-height: 66px;
+}
+.folder-board .task-note.is-done .check-button {
+  color: var(--accent-ink);
+}
+.folder-delete-button:enabled:hover {
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+.folder-board .memo-add-row:focus-within,
+.folder-board .add-row:focus-within {
+  outline-color: color-mix(in srgb, var(--ink) 58%, var(--paper));
+  outline-width: 2px;
+}
+
+.folder-board .task-note .studio-task {
+  background: var(--control-surface);
+  border: 1px solid var(--line-subtle);
+}
+.folder-board .task-note .studio-task:hover {
+  color: var(--ink);
+  background: var(--paper-tab);
+}
+.folder-board .task-note .delete-button {
+  border-color: transparent;
+  background: transparent;
+}
+.folder-board .task-note .delete-button:hover {
+  background: var(--check-surface);
+  color: var(--danger);
+}
+.task-board .task-copy span {
+  font-weight: 700;
+}
+.memo-area .memo-item:last-child {
+  border-bottom: 0;
+}
+.memo-content:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.memo-area .memo-edit-input,
+.task-note .task-edit-input {
+  background: var(--control-surface);
+  border-radius: 6px;
+  padding-inline: 6px;
+}
+@media (max-width: 420px) {
+  .folder-board .task-note:has(.studio-task) {
+    padding: 6px;
+    min-height: 58px;
+    column-gap: 2px;
+  }
+  .folder-board .task-copy span {
+    font-size: 16px;
+  }
+  .folder-sheet:not(.is-overview) {
+    padding-inline: 10px;
   }
 }

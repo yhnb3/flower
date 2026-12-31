@@ -1,39 +1,9 @@
 .auth-actions {
   display: flex;
-  justify-content: center;
   gap: 10px;
-  width: 100%;
+  flex-wrap: wrap;
 }
-
-.auth-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: var(--radius-sm);
-  color: var(--ink);
-  font-weight: 900;
-}
-
-.auth-primary-button {
-  border: 1px solid var(--line-strong);
-  background: var(--paper-deep);
-  color: var(--accent-ink);
-}
-
-.auth-secondary-button {
-  border: 1px solid var(--line);
-  background: var(--paper-soft);
-}
-
-@media (max-width: 760px) {
-  .auth-actions {
-    flex-direction: column;
-  }
-
-  .auth-button {
-    width: 100%;
-  }
+.auth-actions .ui-button {
+  flex: 1 0 130px;
+  min-height: 48px;
 }

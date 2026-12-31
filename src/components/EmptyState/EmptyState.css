@@ -21,19 +21,27 @@
   line-height: 1.55;
 }
 
-.empty-state--memo {
+.empty-state--compact {
+  align-content: center;
   min-height: 120px;
-  padding: 20px;
+  padding: 16px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  word-break: keep-all;
 }
 
-.empty-state--compact {
-  min-height: 210px;
-  padding: 24px;
+.empty-state--compact h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.empty-state--compact p {
+  font-size: 14px;
 }
 
 @media (max-width: 760px) {
   .empty-state--compact {
-    min-height: 156px;
-    padding: 18px;
+    min-height: 84px;
   }
 }

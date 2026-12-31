@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ClerkProvider, UserButton, useAuth } from "@clerk/react";
 import { AlertCircle } from "lucide-react";
 import App, { initialPlannerState } from "./App.jsx";
+import { createWeeklySession } from "./weekly/cloud.js";
 import AccessDeniedState from "./components/AccessDeniedState/AccessDeniedState.jsx";
 import LoadingState from "./components/LoadingState/LoadingState.jsx";
 import MigrationControl from "./components/MigrationControl/MigrationControl.jsx";
@@ -25,9 +26,17 @@ import {
 const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const useLocalPlanner = import.meta.env.VITE_USE_LOCAL_PLANNER === "true";
 
+// Never bootstrap a development database from the regular account cache.
+const isolatedDev = import.meta.env.DEV && ["new", "existing"].includes(import.meta.env.VITE_STUDIO_R2);
+
 function AuthenticatedPlanner({ userId, getToken }) {
   const api = useMemo(() => createPlannerApi({ getToken }), [getToken]);
-  const storageKey = useMemo(() => getPlannerStorageKey(userId), [userId]);
+  const storageKey = useMemo(() => getPlannerStorageKey(isolatedDev ? `r2-dev:${userId}` : userId), [userId]);
+  const weeklySession = useMemo(
+    () => createWeeklySession({ scope: storageKey, userId, getToken }),
+    [storageKey, userId, getToken],
+  );
+  useEffect(() => () => weeklySession.close(), [weeklySession]);
   const [loadState, setLoadState] = useState({ type: "loading", planner: null, key: 0 });
   const [syncStatus, setSyncStatus] = useState(null);
   const revisionRef = useRef(0);
@@ -87,7 +96,7 @@ function AuthenticatedPlanner({ userId, getToken }) {
     setLoadState((current) => ({ ...current, type: "loading" }));
 
     const userCachedPlanner = readStoredPlanner(storageKey);
-    const legacyPlanner = readStoredPlanner(legacyPlannerStorageKey);
+    const legacyPlanner = isolatedDev ? null : readStoredPlanner(legacyPlannerStorageKey);
     const cachedPlanner = userCachedPlanner ?? legacyPlanner;
 
     try {
@@ -112,7 +121,7 @@ function AuthenticatedPlanner({ userId, getToken }) {
       updateMigrationStatus(bootstrap.canMigrateLegacy ? "available" : "unavailable");
       setSyncStatus(
         bootstrap.canMigrateLegacy
-          ? { type: "migration", message: "기존 데이터 업데이트 필요" }
+          ? { type: "migration", message: "이 브라우저에 이전 작업이 있어요" }
           : { type: "saved", message: "동기화됨" },
       );
       setLoadState((current) => ({ type: "ready", planner, key: current.key + 1 }));
@@ -181,7 +190,7 @@ function AuthenticatedPlanner({ userId, getToken }) {
       }
 
       updateMigrationStatus("available");
-      setSyncStatus({ type: "error", message: "업데이트 실패 · 로컬 데이터 유지됨" });
+      setSyncStatus({ type: "error", message: "가져오기 실패 · 기기에 보관됨" });
     }
   }, [api, enqueueSave, showAccessDenied, storageKey, updateMigrationStatus]);
 
@@ -203,6 +212,8 @@ function AuthenticatedPlanner({ userId, getToken }) {
   return (
     <App
       key={`${userId}-${loadState.key}`}
+      studioToken={getToken}
+      weeklySession={weeklySession}
       initialPlanner={loadState.planner}
       storageKey={storageKey}
       onPlannerChange={handlePlannerChange}
@@ -221,7 +232,7 @@ function AuthenticatedRoot() {
 
   if (!isLoaded) return <LoadingState />;
   if (!isSignedIn) return <SignedOutState />;
-  return <AuthenticatedPlanner userId={userId} getToken={getToken} />;
+  return <AuthenticatedPlanner key={userId} userId={userId} getToken={getToken} />;
 }
 
 const root = createRoot(document.getElementById("root"));

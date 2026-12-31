@@ -1,3 +1,5 @@
+import { Button } from "@base-ui/react/button";
+import { Dialog } from "../../design-system/controls.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { DragDropProvider, DragOverlay } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
@@ -20,7 +22,7 @@ function SortableMobileFolder({ folder, index }) {
       }`}
       data-mobile-folder-id={folder.id}
     >
-      <button
+      <Button
         ref={handleRef}
         className="mobile-folder-reorder-handle"
         type="button"
@@ -28,7 +30,7 @@ function SortableMobileFolder({ folder, index }) {
         title="드래그하거나 Space로 든 뒤 방향키로 이동"
       >
         <GripVertical aria-hidden="true" size={22} />
-      </button>
+      </Button>
       <span className="mobile-folder-reorder-label">{folder.label}</span>
     </li>
   );
@@ -44,22 +46,8 @@ export default function MobileFolderReorder({
 }) {
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
-  const previousFocusRef = useRef(null);
+
   const [folderToRefocus, setFolderToRefocus] = useState(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!isOpen || !dialog) return undefined;
-
-    previousFocusRef.current = returnFocusRef.current ?? document.activeElement;
-    if (!dialog.open) dialog.showModal();
-    closeButtonRef.current?.focus();
-    return () => {
-      const previousFocus = previousFocusRef.current;
-      if (dialog.open) dialog.close();
-      window.requestAnimationFrame(() => previousFocus?.focus({ preventScroll: true }));
-    };
-  }, [isOpen, returnFocusRef]);
 
   useEffect(() => {
     if (!folderToRefocus) return;
@@ -72,8 +60,6 @@ export default function MobileFolderReorder({
     setFolderToRefocus(null);
   }, [folderToRefocus, folders]);
 
-  if (!isOpen) return null;
-
   function handleDragEnd(event) {
     const { source } = event.operation;
     if (event.nativeEvent instanceof KeyboardEvent && isSortable(source)) {
@@ -82,18 +68,16 @@ export default function MobileFolderReorder({
     onDragEnd(event);
   }
 
-  function handleCancel(event) {
-    event.preventDefault();
-    onClose();
-  }
-
   return (
-    <dialog
+    <Dialog
+      open={isOpen}
+      onClose={onClose}
+      initialFocus={closeButtonRef}
+      finalFocus={returnFocusRef}
       ref={dialogRef}
       className="mobile-folder-reorder-dialog"
       aria-labelledby="mobile-folder-reorder-title"
       aria-describedby="mobile-folder-reorder-description"
-      onCancel={handleCancel}
     >
       <DragDropProvider sensors={folderTabSensors} onDragEnd={handleDragEnd}>
         <div className="mobile-folder-reorder-layout">
@@ -104,14 +88,24 @@ export default function MobileFolderReorder({
                 왼쪽 손잡이를 끌어 순서를 바꿔보세요.
               </p>
             </div>
-            <button ref={closeButtonRef} type="button" onClick={onClose}>
+            <Button
+              className="ui-button"
+              data-tone="primary"
+              ref={closeButtonRef}
+              type="button"
+              onClick={onClose}
+            >
               완료
-            </button>
+            </Button>
           </header>
 
           <ol className="mobile-folder-reorder-list" aria-label="폴더 순서">
             {folders.map((folder, index) => (
-              <SortableMobileFolder key={folder.id} folder={folder} index={index} />
+              <SortableMobileFolder
+                key={folder.id}
+                folder={folder}
+                index={index}
+              />
             ))}
           </ol>
 
@@ -127,15 +121,20 @@ export default function MobileFolderReorder({
 
             return (
               <div className="mobile-folder-reorder-item">
-                <span className="mobile-folder-reorder-handle" aria-hidden="true">
+                <span
+                  className="mobile-folder-reorder-handle"
+                  aria-hidden="true"
+                >
                   <GripVertical size={22} />
                 </span>
-                <span className="mobile-folder-reorder-label">{folder.label}</span>
+                <span className="mobile-folder-reorder-label">
+                  {folder.label}
+                </span>
               </div>
             );
           }}
         </DragOverlay>
       </DragDropProvider>
-    </dialog>
+    </Dialog>
   );
 }

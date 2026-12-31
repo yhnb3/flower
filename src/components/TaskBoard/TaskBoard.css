@@ -3,9 +3,9 @@
   flex-direction: row;
   gap: 8px;
   align-items: center;
-  margin-top: 24px;
+  margin-top: 16px;
   margin-bottom: 20px;
-  padding: 10px;
+  padding: 6px 6px 6px 14px;
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
   background: var(--paper-soft);
@@ -34,7 +34,7 @@
 }
 
 .add-row input::placeholder {
-  color: var(--placeholder);
+  color: var(--muted);
 }
 
 .add-row button {
@@ -54,6 +54,35 @@
   font-weight: 900;
 }
 
+.task-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-meter {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line-subtle);
+}
+
+.task-meter-track,
+.task-meter-fill {
+  height: 100%;
+}
+.task-meter-fill {
+  background: var(--paper-deep);
+}
+
 .task-board {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -64,13 +93,9 @@
 .task-column {
   display: grid;
   grid-template-rows: auto 1fr;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
-  min-height: 320px;
-  padding: 16px;
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-md);
-  background: var(--column-surface);
+  min-height: 200px;
 }
 
 .task-column-header {
@@ -78,7 +103,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 36px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line-muted);
 }
 
 .task-column-header h2 {
@@ -94,13 +120,11 @@
 
 .task-column-header h2 svg {
   flex: 0 0 auto;
-  color: var(--line-strong);
+  color: var(--muted);
 }
 
 .task-column-header span {
   flex: 0 0 auto;
-  border-radius: 999px;
-  background: var(--paper);
   padding: 6px 10px;
   color: var(--muted);
   font-size: 13px;
@@ -130,14 +154,10 @@
 
   .task-board {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 
   .task-column {
-    min-height: 260px;
-    padding: 14px;
-  }
-
-  .task-column:has(.empty-state--compact) {
     min-height: 0;
   }
 }

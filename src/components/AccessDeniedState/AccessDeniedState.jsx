@@ -1,3 +1,4 @@
+import { Button } from "@base-ui/react/button";
 import React from "react";
 import { SignOutButton } from "@clerk/react";
 import { LogOut, ShieldX } from "lucide-react";
@@ -12,10 +13,10 @@ export default function AccessDeniedState() {
       description="허용된 Google 계정으로 다시 로그인해 주세요."
       action={
         <SignOutButton>
-          <button className="access-denied-button" type="button">
+          <Button data-tone="primary" className="ui-button access-denied-button" type="button">
             <LogOut aria-hidden="true" size={18} />
             다른 계정으로 로그인
-          </button>
+          </Button>
         </SignOutButton>
       }
     />

@@ -1,29 +1,30 @@
+import { Button } from "@base-ui/react/button";
+import Wordmark from "../../design-system/Wordmark.jsx";
 import React from "react";
 import { SignInButton, SignUpButton } from "@clerk/react";
-import { Cloud, LogIn, UserPlus } from "lucide-react";
+import { LogIn, UserPlus } from "lucide-react";
 import PageState from "../PageState/PageState.jsx";
 import "./SignedOutState.css";
 
 export default function SignedOutState() {
   return (
     <PageState
-      icon={Cloud}
-      title="花 Planner"
-      description="계정을 만들거나 로그인하면 할 일과 메모가 기기 간에 안전하게 동기화됩니다."
+      title={<Wordmark />}
+      description="로그인하면 폴더별로 할 일과 메모를 정리하고 Studio에서 의류 도식화를 편집할 수 있어요."
       action={
         <div className="auth-actions">
-          <SignUpButton mode="modal">
-            <button className="auth-button auth-primary-button" type="button">
-              <UserPlus aria-hidden="true" size={18} />
-              계정 만들기
-            </button>
-          </SignUpButton>
           <SignInButton mode="modal">
-            <button className="auth-button auth-secondary-button" type="button">
+            <Button className="ui-button" data-tone="primary">
               <LogIn aria-hidden="true" size={18} />
               로그인
-            </button>
+            </Button>
           </SignInButton>
+          <SignUpButton mode="modal">
+            <Button className="ui-button">
+              <UserPlus aria-hidden="true" size={18} />
+              계정 만들기
+            </Button>
+          </SignUpButton>
         </div>
       }
     />

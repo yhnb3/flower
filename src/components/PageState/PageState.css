@@ -1,39 +1,44 @@
 .page-state-shell {
   display: grid;
-  place-items: center;
+  place-content: center;
+  grid-template-columns: minmax(0, 460px);
 }
-
 .page-state-card {
-  display: grid;
-  justify-items: center;
-  width: min(440px, 100%);
-  padding: 40px 32px;
+  position: relative;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: var(--paper);
+  padding: clamp(22px, 5vw, 38px);
   box-shadow: var(--shadow);
-  text-align: center;
+  margin-top: 32px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
-
+.page-state-card::before {
+  content: "";
+  position: absolute;
+  left: 24px;
+  bottom: 100%;
+  width: 106px;
+  height: 26px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-bottom-color: var(--paper);
+  border-radius: 13px 13px 0 0;
+}
 .page-state-card > svg {
   margin-bottom: 16px;
-  color: var(--line-strong);
-}
-
-.page-state-card h1 {
-  margin-bottom: 12px;
-  font-size: 30px;
-}
-
-.page-state-card p {
-  max-width: 340px;
-  margin-bottom: 24px;
   color: var(--muted);
-  line-height: 1.6;
 }
-
-@media (max-width: 760px) {
-  .page-state-card {
-    padding: 32px 20px;
-  }
+.page-state-card h1 {
+  font-size: clamp(24px, 5vw, 32px);
+  line-height: 1.25;
+}
+.page-state-card p {
+  margin: 14px 0 0;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.page-state-card p:not(:last-child) {
+  margin-bottom: 26px;
 }

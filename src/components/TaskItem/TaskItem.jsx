@@ -1,9 +1,13 @@
+import { Toggle } from "@base-ui/react/toggle";
+import { Input } from "@base-ui/react/input";
+import { Button } from "@base-ui/react/button";
 import React, { useEffect, useRef } from "react";
-import { Check, Trash2 } from "lucide-react";
+import { Check, Trash2, Shirt } from "lucide-react";
 import "./TaskItem.css";
 
 export default function TaskItem({
   task,
+  onStudio,
   isEditing,
   editDraft,
   onEditDraftChange,
@@ -24,17 +28,17 @@ export default function TaskItem({
       className={`task-note ${task.done ? "is-done" : ""}`}
       data-task-id={task.id}
     >
-      <button
+      <Toggle
         className="check-button"
         type="button"
-        aria-pressed={task.done}
+        pressed={task.done}
         aria-label={`${task.title} ${task.done ? "미완료로 바꾸기" : "완료하기"}`}
-        onClick={() => onToggle(task.id)}
+        onPressedChange={() => onToggle(task.id)}
       >
         {task.done ? <Check aria-hidden="true" size={18} /> : null}
-      </button>
+      </Toggle>
       {!task.done && isEditing ? (
-        <input
+        <Input
           ref={editInputRef}
           className="task-edit-input"
           aria-label="할 일 수정"
@@ -59,7 +63,7 @@ export default function TaskItem({
           <span>{task.title}</span>
         </div>
       ) : (
-        <button
+        <Button
           className="task-copy"
           type="button"
           onClick={() => onStartEditing(task)}
@@ -67,16 +71,27 @@ export default function TaskItem({
           title="클릭해서 할 일 수정"
         >
           <span>{task.title}</span>
-        </button>
+        </Button>
       )}
-      <button
+      {onStudio && (
+        <Button
+          className="studio-task"
+          type="button"
+          onClick={() => onStudio(task)}
+          aria-label={task.title + " 도식화"}
+          title="연결된 도식화"
+        >
+          <Shirt size={18} />
+        </Button>
+      )}
+      <Button
         className="delete-button"
         type="button"
         aria-label={`${task.title} 삭제`}
         onClick={() => onRemove(task.id)}
       >
         <Trash2 aria-hidden="true" size={18} />
-      </button>
+      </Button>
     </li>
   );
 }
