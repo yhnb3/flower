@@ -55,6 +55,12 @@ try {
   assert.equal(await today.innerText(), "31");
   await expectFullHeight();
   await button("이전 주").click();
+  assert.equal(await page.getByLabel(/요일 새 할 일/).count(), 0);
+  assert.equal(
+    await page.getByRole("button", { name: /요일 할 일 추가/ }).count(),
+    0,
+  );
+  assert.ok(await field("잊지 말 것 새 항목").isEditable());
   assert.equal(await today.innerText(), "31");
   assert.equal(
     await page
@@ -63,6 +69,10 @@ try {
     0,
   );
   await button("이번 주").click();
+  assert.equal(await field("수요일 새 할 일").count(), 0);
+  assert.equal(await button("수요일 할 일 추가").count(), 0);
+  assert.ok(await field("목요일 새 할 일").isEditable());
+  assert.ok(await field("금요일 새 할 일").isEditable());
   await field("목요일 새 할 일").fill("견적 요청");
   await field("목요일 새 할 일").press("Enter");
   await field("목요일 새 할 일").fill("주문 확인");
@@ -76,10 +86,21 @@ try {
   assert.equal(await field("금요일 할 일 1").inputValue(), "견적 요청");
   assert.equal(await field("목요일 할 일 1").inputValue(), "주문 확인");
   assert.ok(await field("목요일 할 일 1 완료").isChecked());
-  assert.equal(await field("목요일 새 할 일").inputValue(), "작성 중");
+  assert.equal(await field("목요일 새 할 일").count(), 0);
+  assert.equal(await button("목요일 할 일 추가").count(), 0);
+  const pastDraft = field("목요일 할 일 초안");
+  assert.equal(await pastDraft.inputValue(), "작성 중");
+  assert.ok(!(await pastDraft.isEditable()));
+  await pastDraft.press("Enter");
+  assert.equal(await field("목요일 할 일 2").count(), 0);
+  assert.equal(await pastDraft.inputValue(), "작성 중");
+  await field("목요일 할 일 1").fill("주문 확인 완료");
+  assert.equal(await field("목요일 할 일 1").inputValue(), "주문 확인 완료");
+  assert.ok(await field("금요일 새 할 일").isEditable());
   assert.equal(await field("주간 메모").inputValue(), "자료 정리");
+  await field("주간 메모").focus();
   await page.keyboard.press("Tab");
-  await expectBorderlessFocus("월요일 새 할 일");
+  await expectBorderlessFocus("월요일 메모");
   // Seed the original hourly and weekly fields in this isolated browser.
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) =>
@@ -122,22 +143,22 @@ try {
   await field("잊지 말 것 항목 1").fill("최종 견적 확인");
   await field("잊지 말 것 항목 1 완료").check();
 
-  const mondayDraft = field("월요일 새 할 일");
-  await mondayDraft.click();
-  await expectBorderlessFocus("월요일 새 할 일");
-  await mondayDraft.fill("   ");
-  await mondayDraft.press("Enter");
-  assert.equal(await field("월요일 할 일 1").count(), 0);
-  await mondayDraft.fill("회의");
-  await mondayDraft.press("Enter");
-  await expectBorderlessFocus("월요일 새 할 일");
-  await field("월요일 할 일 1").fill("팀 회의");
-  await expectBorderlessFocus("월요일 할 일 1");
-  await field("월요일 할 일 1 완료").check();
-  await mondayDraft.fill("긴할일".repeat(15));
-  await button("월요일 할 일 추가").click();
+  const saturdayDraft = field("토요일 새 할 일");
+  await saturdayDraft.click();
+  await expectBorderlessFocus("토요일 새 할 일");
+  await saturdayDraft.fill("   ");
+  await saturdayDraft.press("Enter");
+  assert.equal(await field("토요일 할 일 1").count(), 0);
+  await saturdayDraft.fill("회의");
+  await saturdayDraft.press("Enter");
+  await expectBorderlessFocus("토요일 새 할 일");
+  await field("토요일 할 일 1").fill("팀 회의");
+  await expectBorderlessFocus("토요일 할 일 1");
+  await field("토요일 할 일 1 완료").check();
+  await saturdayDraft.fill("긴할일".repeat(15));
+  await button("토요일 할 일 추가").click();
   assert.ok(
-    await field("월요일 할 일 2").evaluate(
+    await field("토요일 할 일 2").evaluate(
       (el) => el.scrollHeight <= el.clientHeight + 1,
     ),
   );
@@ -149,17 +170,17 @@ try {
   await button("잊지 말 것 항목 1 삭제").click();
   assert.equal(await field("월요일 할 일 1").count(), 0);
   assert.equal(await field("주간 메모").inputValue(), "");
+  const mondayDraft = field("월요일 새 할 일");
   await mondayDraft.fill("다음 주 일정");
   await mondayDraft.press("Enter");
   await button("이전 주").click();
-  assert.equal(await field("월요일 할 일 1").inputValue(), "팀 회의");
+  assert.equal(await field("토요일 할 일 1").inputValue(), "팀 회의");
   assert.equal(await field("금요일 할 일 2").inputValue(), "독서");
   await button("금요일 할 일 1 삭제").click();
   await page.reload({ waitUntil: "load" });
-  assert.equal(await field("월요일 할 일 2").count(), 0);
   assert.equal(await field("금요일 할 일 1").inputValue(), "독서");
-  assert.equal(await field("금요일 할 일 2").inputValue(), "긴할일".repeat(15));
-  assert.equal(await field("금요일 할 일 3").count(), 0);
+  assert.equal(await field("토요일 할 일 2").inputValue(), "긴할일".repeat(15));
+  assert.equal(await field("금요일 할 일 2").count(), 0);
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("hwa-weekly-preview:v1:2026-12-28")),
   );
@@ -189,14 +210,16 @@ try {
   await fits();
   await page.locator(".picker button").nth(1).click();
   assert.equal(await page.locator(".day:visible").count(), 1);
-  assert.equal(await field("월요일 할 일 1").inputValue(), "팀 회의");
-  assert.ok(await field("월요일 할 일 1 완료").isChecked());
-  await page.locator(".picker button").nth(5).click();
-  await button("금요일 할 일 2 삭제").click();
+  assert.equal(await mondayDraft.count(), 0);
+  assert.equal(await button("월요일 할 일 추가").count(), 0);
+  await page.locator(".picker button").nth(6).click();
+  assert.equal(await field("토요일 할 일 1").inputValue(), "팀 회의");
+  assert.ok(await field("토요일 할 일 1 완료").isChecked());
+  await button("토요일 할 일 2 삭제").click();
+  await saturdayDraft.fill("산책");
+  await button("토요일 할 일 추가").click();
+  assert.equal(await field("토요일 할 일 2").inputValue(), "산책");
   await page.locator(".picker button").nth(1).click();
-  await mondayDraft.fill("산책");
-  await button("월요일 할 일 추가").click();
-  assert.equal(await field("월요일 할 일 2").inputValue(), "산책");
   await field("월요일 메모").fill("긴메모".repeat(100));
   await expectBorderlessFocus("월요일 메모");
   await fits();
@@ -217,15 +240,26 @@ try {
   await page.clock.fastForward(3 * 24 * 60 * 60 * 1000);
   await field("월요일 할 일 3").waitFor();
   assert.equal(await field("월요일 할 일 1").inputValue(), "다음 주 일정");
-  assert.equal(await field("월요일 할 일 2").inputValue(), "산책");
-  assert.equal(await field("월요일 할 일 3").inputValue(), "독서");
+  assert.equal(await field("월요일 할 일 2").inputValue(), "독서");
+  assert.equal(await field("월요일 할 일 3").inputValue(), "산책");
   await page.reload({ waitUntil: "load" });
-  assert.equal(await field("월요일 할 일 3").inputValue(), "독서");
+  assert.equal(await field("월요일 할 일 3").inputValue(), "산책");
   assert.equal(await field("월요일 할 일 4").count(), 0);
   await button("이전 주").click();
-  assert.equal(await field("월요일 할 일 1").inputValue(), "팀 회의");
-  assert.equal(await field("월요일 할 일 2").count(), 0);
+  assert.equal(await field("토요일 할 일 1").inputValue(), "팀 회의");
+  assert.equal(await field("토요일 할 일 2").count(), 0);
+  assert.equal(await field("토요일 새 할 일").count(), 0);
   assert.equal(await field("월요일 메모").inputValue(), "긴메모".repeat(100));
+  await page.locator(".picker button").nth(6).click();
+  await button("토요일 할 일 1 삭제").click();
+  assert.equal(await field("토요일 할 일 1").count(), 0);
+  // The browser can resume before the scheduled midnight refresh fires.
+  await button("이번 주").click();
+  await mondayDraft.fill("자정 직전 초안");
+  await page.clock.setSystemTime(new Date("2027-01-05T00:01:00+09:00"));
+  await mondayDraft.press("Enter");
+  assert.equal(await field("월요일 할 일 4").count(), 0);
+  assert.equal(await mondayDraft.inputValue(), "자정 직전 초안");
   assert.deepEqual(
     await page.evaluate(() =>
       Object.keys(localStorage).filter(

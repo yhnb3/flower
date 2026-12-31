@@ -287,6 +287,15 @@ try {
     await mobile.getByLabel("월요일 할 일 2", { exact: true }).inputValue(),
     "확인 메일",
   );
+  await mobile.getByRole("button", { name: "이전 주" }).click();
+  assert.equal(await mobile.getByLabel(/요일 새 할 일/).count(), 0);
+  assert.equal(await mobile.getByLabel(/요일 할 일 추가/).count(), 0);
+  assert.equal(await mobileTitle.inputValue(), "자료 전송");
+  assert.ok(await mobileTitle.isEditable());
+  await mobileTitle.press("Enter");
+  assert.ok(await mobile.getByLabel("월요일 할 일 1 완료").isChecked());
+  await mobile.getByRole("button", { name: "이번 주" }).click();
+  assert.ok(await mobile.getByLabel("월요일 새 할 일").isEditable());
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

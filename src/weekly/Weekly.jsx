@@ -103,15 +103,27 @@ function ChangeMark({ field }) {
   );
 }
 
-function TaskList({ label, list, onChange, itemName = "할 일", at }) {
+function TaskList({
+  label,
+  list,
+  onChange,
+  itemName = "할 일",
+  at,
+  date,
+  today,
+}) {
   const conflicts = React.useContext(ReviewContext)?.byKey;
   const draftField = draftKey(at);
   const locked = conflicts?.has(draftField);
   const composer = useRef(null);
   const { items, draft } = list;
   const prefix = label + " " + itemName;
+  const isPast = (now) => date && keyOf(date) < keyOf(now);
+  const past = isPast(today);
   function add(event) {
     event.preventDefault();
+    // A suspended tab may submit before its midnight timer runs.
+    if (past || isPast(new Date())) return;
     const title = draft.trim();
     if (title && !locked) {
       const task = { id: crypto.randomUUID(), title, done: false };
@@ -158,7 +170,7 @@ function TaskList({ label, list, onChange, itemName = "할 일", at }) {
                       !e.nativeEvent.isComposing
                     ) {
                       e.preventDefault();
-                      composer.current.focus();
+                      composer.current?.focus();
                     }
                   }}
                 />
@@ -173,7 +185,7 @@ function TaskList({ label, list, onChange, itemName = "할 일", at }) {
                     ...list,
                     items: items.filter((item) => item !== task),
                   });
-                  composer.current.focus();
+                  composer.current?.focus();
                 }}
               >
                 <X size={14} aria-hidden="true" />
@@ -182,22 +194,30 @@ function TaskList({ label, list, onChange, itemName = "할 일", at }) {
           );
         })}
       </ul>
-      <form className="line" onSubmit={add}>
-        <input
-          ref={composer}
-          data-field={draftField}
-          readOnly={locked}
-          aria-label={label + " 새 " + itemName}
-          placeholder={itemName + " 추가"}
-          autoComplete="off"
-          value={draft}
-          onChange={(e) => onChange({ ...list, draft: e.target.value })}
-        />
-        <ChangeMark field={draftField} />
-        <button type="submit" disabled={locked} aria-label={prefix + " 추가"}>
-          <Plus size={17} aria-hidden="true" />
-        </button>
-      </form>
+      {(!past || draft || locked) && (
+        <form className="line" onSubmit={add}>
+          <input
+            ref={composer}
+            data-field={draftField}
+            readOnly={past || locked}
+            aria-label={past ? prefix + " 초안" : label + " 새 " + itemName}
+            placeholder={past ? undefined : itemName + " 추가"}
+            autoComplete="off"
+            value={draft}
+            onChange={(e) => onChange({ ...list, draft: e.target.value })}
+          />
+          <ChangeMark field={draftField} />
+          {!past && (
+            <button
+              type="submit"
+              disabled={locked}
+              aria-label={prefix + " 추가"}
+            >
+              <Plus size={17} aria-hidden="true" />
+            </button>
+          )}
+        </form>
+      )}
     </div>
   );
 }
@@ -300,6 +320,8 @@ function Sheet({ start, go, selected, today, reminders, session }) {
               </header>
               <TaskList
                 label={label}
+                date={date}
+                today={today}
                 at={dateKey + "/" + day}
                 list={data.lists[day]}
                 onChange={(list) =>
