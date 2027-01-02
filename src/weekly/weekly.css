@@ -248,7 +248,7 @@
   width: 14px;
   height: 14px;
 }
-.line input:checked + .task-text textarea {
+.line input:checked + .task-body .task-text textarea {
   text-decoration: line-through;
   color: var(--muted);
 }
@@ -295,7 +295,7 @@
   color: var(--muted);
   border-radius: 5px;
 }
-.checklist form button {
+.checklist form button[type="submit"] {
   background: color-mix(in srgb, var(--tint) var(--add-weight), var(--paper));
   color: var(--ink);
 }
@@ -460,6 +460,7 @@
 }
 
 .weekly-history,
+.weekly-categories,
 .review-open,
 .weekly-modal button {
   display: inline-flex;

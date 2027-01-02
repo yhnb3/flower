@@ -147,19 +147,6 @@
     margin: 0;
   }
 }
-.studio-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border-radius: var(--ui-radius);
-  padding-inline: 10px;
-  margin-right: auto;
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-weight: 700;
-}
 .task-note:has(.studio-task) {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   column-gap: 6px;
@@ -173,10 +160,6 @@
   background: transparent;
   border: none;
   border-radius: var(--radius-sm);
-}
-.studio-task:hover,
-.studio-link:hover {
-  background: var(--paper-tab);
 }
 .folder-tab.is-active span {
   font-weight: 850;

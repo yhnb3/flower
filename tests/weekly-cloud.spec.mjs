@@ -251,6 +251,10 @@ try {
   await first.getByText("동기화됨", { exact: true }).waitFor();
   assert.ok(row.payload.includes("전환 직전"));
   await first.getByLabel("화요일 새 할 일").press("Enter");
+  await first.getByRole("button", { name: "화요일 할 일 1 카테고리" }).click();
+  await first.getByLabel("새 카테고리 이름").fill("샘플 제작");
+  await first.getByRole("radio", { name: "보라" }).check();
+  await first.getByRole("button", { name: "추가하고 적용" }).click();
   await first.getByText("동기화됨", { exact: true }).waitFor();
   const nextWeek = await device(1366, "2027-01-09");
   const carried = nextWeek.getByLabel("월요일 할 일 1", { exact: true });
@@ -261,7 +265,12 @@ try {
     "9",
   );
   await nextWeek.getByText("동기화됨", { exact: true }).waitFor();
-  const { weeks } = JSON.parse(row.payload);
+  const { weeks, categories } = JSON.parse(row.payload);
+  assert.equal(categories.length, 1);
+  assert.equal(
+    weeks["2027-01-11"].lists.월.items[0].categoryId,
+    categories[0].id,
+  );
   assert.equal(weeks["2027-01-04"].lists.화.items.length, 0);
   assert.equal(weeks["2027-01-04"].lists.월.items[0].done, true);
   assert.equal(weeks["2027-01-11"].lists.월.items.length, 1);
@@ -276,6 +285,14 @@ try {
   assert.equal(row.revision, revision);
   const mobile = await device(390, "2027-01-11");
   const mobileTitle = mobile.getByLabel("월요일 할 일 1", { exact: true });
+  const mobileCategory = mobile.getByRole("button", {
+    name: "월요일 할 일 1 카테고리",
+  });
+  assert.equal(
+    await mobileCategory.getAttribute("aria-description"),
+    "샘플 제작",
+  );
+  assert.equal(await mobileCategory.getAttribute("data-category"), "violet");
   await mobileTitle.focus();
   await carried.fill("확인 전화");
   await nextWeek.getByText("동기화됨", { exact: true }).waitFor();
@@ -288,6 +305,26 @@ try {
   await mobile.reload();
   await mobile.getByText("동기화됨", { exact: true }).waitFor();
   assert.equal(await mobileTitle.inputValue(), "확인 전화");
+  assert.deepEqual(
+    await mobile
+      .locator(".day:visible .category-heading span")
+      .allTextContents(),
+    ["샘플 제작"],
+  );
+  assert.equal(
+    await mobile.locator(".day:visible .category-heading small").innerText(),
+    "0/2",
+  );
+  assert.equal(
+    await mobileCategory.getAttribute("aria-description"),
+    "샘플 제작",
+  );
+  assert.equal(
+    await mobile
+      .getByRole("button", { name: "월요일 할 일 2 카테고리" })
+      .getAttribute("aria-description"),
+    "샘플 제작",
+  );
   assert.equal(
     await mobile.getByLabel("월요일 할 일 2", { exact: true }).inputValue(),
     "확인 메일",

@@ -69,7 +69,8 @@ try {
   await check(studio);
   assert.equal(await shell.getAttribute("data-theme"), "mauve");
   await page.getByRole("button", { name: "새 도식화", exact: true }).click();
-  await page.waitForSelector("#save:enabled");
+  await page.getByRole("button", { name: "빈 도식화", exact: true }).click();
+  await page.waitForSelector("#export:enabled");
   await page.goBack();
   await check(studio);
   await page.locator(".studio-preview").first().waitFor();

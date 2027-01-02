@@ -20,15 +20,22 @@ import {
   shift,
   monday,
 } from "./week.js";
-import { useReminders, useWeekData, useWeeklySync } from "./useWeeklyData.js";
+import {
+  useCategories,
+  useReminders,
+  useWeekData,
+  useWeeklySync,
+} from "./useWeeklyData.js";
+import { CategoryButton, CategoryContext, TaskRows } from "./Categories.jsx";
 import {
   ConflictDialog,
   HistoryControl,
   downloadWeekly,
 } from "./WeeklyDialogs.jsx";
-import { draftKey, memoKey, taskKey } from "./merge.js";
+import { draftCategoryKey, draftKey, memoKey, taskKey } from "./merge.js";
 import "../styles.css";
 import "./weekly.css";
+import "./categories.css";
 
 const colors = ["#ffc2cc", "#ffdacc", "#ffe7c2", "#fcf0ae", "#dbedc7"];
 const display = (date) => date.getMonth() + 1 + "월 " + date.getDate() + "일";
@@ -127,9 +134,10 @@ function TaskList({
 }) {
   const conflicts = React.useContext(ReviewContext)?.byKey;
   const draftField = draftKey(at);
-  const locked = conflicts?.has(draftField);
+  const categoryField = draftCategoryKey(at);
+  const locked = conflicts?.has(draftField) || conflicts?.has(categoryField);
   const composer = useRef(null);
-  const { items, draft } = list;
+  const { items, draft, draftCategoryId } = list;
   const prefix = label + " " + itemName;
   const isPast = (now) => date && keyOf(date) < keyOf(now);
   const past = isPast(today);
@@ -140,86 +148,118 @@ function TaskList({
     const title = draft.trim();
     if (title && !locked) {
       const task = { id: crypto.randomUUID(), title, done: false };
+      if (draftCategoryId) task.categoryId = draftCategoryId;
       onChange({ items: [...items, task], draft: "" });
     }
     composer.current.focus();
   }
   function update(task, patch) {
+    const updated = { ...task, ...patch };
+    if (!updated.categoryId) delete updated.categoryId;
     onChange({
       ...list,
-      items: items.map((item) =>
-        item === task ? { ...item, ...patch } : item,
-      ),
+      items: items.map((item) => (item === task ? updated : item)),
     });
   }
   return (
     <div className="checklist">
       <ul aria-label={prefix + " 목록"}>
-        {items.map((task, index) => {
-          const name = prefix + " " + (index + 1);
-          const field = taskKey(task.id);
-          const review = conflicts?.has(field);
-          return (
-            <li key={task.id} className="line">
-              <input
-                type="checkbox"
-                aria-label={name + " 완료"}
-                disabled={review}
-                checked={task.done}
-                onChange={(e) => update(task, { done: e.target.checked })}
-              />
-              <div className="task-text" data-text={task.title}>
-                <textarea
-                  rows={1}
-                  aria-label={name}
-                  data-field={field}
-                  readOnly={review}
-                  value={task.title}
-                  onChange={(e) => update(task, { title: e.target.value })}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === "Enter" &&
-                      !e.shiftKey &&
-                      !e.nativeEvent.isComposing
-                    ) {
-                      e.preventDefault();
-                      composer.current?.focus();
-                    }
-                  }}
+        <TaskRows items={items}>
+          {(task, index) => {
+            const name = prefix + " " + (index + 1);
+            const field = taskKey(task.id);
+            const review = conflicts?.has(field);
+            return (
+              <li key={field} className="line">
+                <input
+                  type="checkbox"
+                  aria-label={name + " 완료"}
+                  disabled={review}
+                  checked={task.done}
+                  onChange={(e) => update(task, { done: e.target.checked })}
                 />
-              </div>
-              <ChangeMark field={field} />
-              <button
-                type="button"
-                disabled={review}
-                aria-label={name + " 삭제"}
-                onClick={() => {
-                  onChange({
-                    ...list,
-                    items: items.filter((item) => item !== task),
-                  });
-                  composer.current?.focus();
-                }}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </li>
-          );
-        })}
+                <div className="task-body">
+                  <div className="task-text" data-text={task.title}>
+                    <textarea
+                      rows={1}
+                      aria-label={name}
+                      data-field={field}
+                      readOnly={review}
+                      value={task.title}
+                      onChange={(e) => update(task, { title: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === "Enter" &&
+                          !e.shiftKey &&
+                          !e.nativeEvent.isComposing
+                        ) {
+                          e.preventDefault();
+                          composer.current?.focus();
+                        }
+                      }}
+                    />
+                  </div>
+                  {date && (
+                    <CategoryButton
+                      compact
+                      label={name + " 카테고리"}
+                      field={field}
+                      value={task.categoryId}
+                      disabled={review}
+                      onChange={(categoryId) => update(task, { categoryId })}
+                    />
+                  )}
+                </div>
+                <ChangeMark field={field} />
+                <button
+                  type="button"
+                  disabled={review}
+                  aria-label={name + " 삭제"}
+                  onClick={() => {
+                    onChange({
+                      ...list,
+                      items: items.filter((item) => item !== task),
+                    });
+                    composer.current?.focus();
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </li>
+            );
+          }}
+        </TaskRows>
       </ul>
-      {(!past || draft || locked) && (
+      {(!past || draft || draftCategoryId || locked) && (
         <form className="line" onSubmit={add}>
-          <input
-            ref={composer}
-            data-field={draftField}
-            readOnly={past || locked}
-            aria-label={past ? prefix + " 초안" : label + " 새 " + itemName}
-            placeholder={past ? undefined : itemName + " 추가"}
-            autoComplete="off"
-            value={draft}
-            onChange={(e) => onChange({ ...list, draft: e.target.value })}
-          />
+          <div className="task-body">
+            <input
+              ref={composer}
+              data-field={draftField}
+              readOnly={past || locked}
+              aria-label={past ? prefix + " 초안" : label + " 새 " + itemName}
+              placeholder={past ? undefined : itemName + " 추가"}
+              autoComplete="off"
+              value={draft}
+              onChange={(e) => onChange({ ...list, draft: e.target.value })}
+            />
+            {date && (!past || draftCategoryId) && (
+              <CategoryButton
+                label={label + " 입력 중 카테고리"}
+                field={categoryField}
+                value={draftCategoryId}
+                disabled={past || locked}
+                onChange={(id) => {
+                  const next = { ...list };
+                  if (id) next.draftCategoryId = id;
+                  else delete next.draftCategoryId;
+                  onChange(next);
+                }}
+              />
+            )}
+          </div>
           <ChangeMark field={draftField} />
+          <ChangeMark field={categoryField} />
           {!past && (
             <button
               type="submit"
@@ -454,6 +494,7 @@ export default function Weekly({
 }) {
   const sync = useWeeklySync(session);
   const reminders = useReminders(session);
+  const categories = useCategories(session);
   const [reviewId, review] = useState(null);
   const conflicts = sync?.data?.conflicts ?? [];
   const { today, start, go, selected, select, todayIndex, showCurrent } =
@@ -461,117 +502,128 @@ export default function Weekly({
   const end = shift(start, workdays.length - 1);
   return (
     <main className="app-shell weekly" data-theme={theme}>
-      <div className="weekly-toolbar">
-        <WorkspaceSwitch active="weekly" onNavigate={onNavigate} />
-        <div className="weekly-actions">
-          {conflicts.length > 0 && (
+      <CategoryContext.Provider value={categories}>
+        <div className="weekly-toolbar">
+          <WorkspaceSwitch active="weekly" onNavigate={onNavigate} />
+          <div className="weekly-actions">
+            {conflicts.length > 0 && (
+              <button
+                type="button"
+                className="review-open"
+                onClick={() => review(conflicts[0].id)}
+              >
+                변경사항 확인 {conflicts.length}건
+              </button>
+            )}
+            <WeeklyStatus session={session} sync={sync} />
+            {(!session || sync.data) && <CategoryButton label="카테고리" />}
+            {sync?.data && <HistoryControl session={session} />}
+            <ThemeMenu activeTheme={theme} onThemeChange={onThemeChange} />
+            {accountControl}
+          </div>
+        </div>
+        {(!categories.entries || categories.error) && (
+          <p role="alert">
+            카테고리 저장소를 확인할 수 없어요. 브라우저 저장 공간과 권한을
+            확인해 주세요.
+          </p>
+        )}
+        {reviewId && sync?.data && (
+          <ConflictDialog
+            session={session}
+            initial={reviewId}
+            close={() => review(null)}
+          />
+        )}
+        {sync?.damaged && (
+          <p role="alert">
+            기기에 저장된 기록 일부를 읽지 못했어요. 브라우저 데이터를 지우지
+            마세요.
+          </p>
+        )}
+        {sync?.pending && (!sync.cached || sync.phase === "large") && (
+          <div className="weekly-warning" role="alert">
+            {!sync.cached
+              ? "기기에 저장할 공간이 없어요. 창을 닫기 전에 백업해 주세요."
+              : "서버 용량을 초과해 기기에만 저장됐어요. 먼저 기록을 백업해 주세요."}
             <button
-              type="button"
-              className="review-open"
-              onClick={() => review(conflicts[0].id)}
+              className="ui-button"
+              onClick={() => downloadWeekly(sync.data)}
             >
-              변경사항 확인 {conflicts.length}건
+              현재 기록 다운로드
             </button>
-          )}
-          <WeeklyStatus session={session} sync={sync} />
-          {sync?.data && <HistoryControl session={session} />}
-          <ThemeMenu activeTheme={theme} onThemeChange={onThemeChange} />
-          {accountControl}
-        </div>
-      </div>
-      {reviewId && sync?.data && (
-        <ConflictDialog
-          session={session}
-          initial={reviewId}
-          close={() => review(null)}
-        />
-      )}
-      {sync?.damaged && (
-        <p role="alert">
-          기기에 저장된 기록 일부를 읽지 못했어요. 브라우저 데이터를 지우지
-          마세요.
-        </p>
-      )}
-      {sync?.pending && (!sync.cached || sync.phase === "large") && (
-        <div className="weekly-warning" role="alert">
-          {!sync.cached
-            ? "기기에 저장할 공간이 없어요. 창을 닫기 전에 백업해 주세요."
-            : "서버 용량을 초과해 기기에만 저장됐어요. 먼저 기록을 백업해 주세요."}
-          <button
-            className="ui-button"
-            onClick={() => downloadWeekly(sync.data)}
+          </div>
+        )}
+        {(!session || sync.data) && (
+          <ReviewContext.Provider
+            value={{
+              byKey: new Map(conflicts.map((c) => [c.key, c])),
+              open: review,
+            }}
           >
-            현재 기록 다운로드
-          </button>
-        </div>
-      )}
-      {(!session || sync.data) && (
-        <ReviewContext.Provider
-          value={{
-            byKey: new Map(conflicts.map((c) => [c.key, c])),
-            open: review,
-          }}
-        >
-          <article
-            onFocusCapture={(e) =>
-              session?.protect(e.target.dataset.field ?? null)
-            }
-            onBlurCapture={() => session?.protect(null)}
-            onCompositionStartCapture={() => session?.composition(true)}
-            onCompositionEndCapture={() => session?.composition(false)}
-          >
-            <header className="heading">
-              <h1>WEEKLY PLANNER</h1>
-              <h2 aria-live="polite">
-                {start.getFullYear()}년 {display(start)} – {display(end)}
-              </h2>
-              <div>
-                <button
-                  aria-label="이전 주"
-                  onClick={() => go(shift(start, -7))}
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <button onClick={showCurrent}>이번 주</button>
-                <button
-                  aria-label="다음 주"
-                  onClick={() => go(shift(start, 7))}
-                >
-                  <ChevronRight size={18} />
-                </button>
+            <article
+              onFocusCapture={(e) =>
+                session?.protect(
+                  e.target.closest("[data-field]")?.dataset.field ?? null,
+                )
+              }
+              onBlurCapture={() => session?.protect(null)}
+              onCompositionStartCapture={() => session?.composition(true)}
+              onCompositionEndCapture={() => session?.composition(false)}
+            >
+              <header className="heading">
+                <h1>WEEKLY PLANNER</h1>
+                <h2 aria-live="polite">
+                  {start.getFullYear()}년 {display(start)} – {display(end)}
+                </h2>
+                <div>
+                  <button
+                    aria-label="이전 주"
+                    onClick={() => go(shift(start, -7))}
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <button onClick={showCurrent}>이번 주</button>
+                  <button
+                    aria-label="다음 주"
+                    onClick={() => go(shift(start, 7))}
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </div>
+              </header>
+              <div className="picker">
+                {["주간", ...workdays].map((day, i) => (
+                  <button
+                    key={day}
+                    style={{ "--tint": colors[i - 1] ?? "#eee9ef" }}
+                    aria-pressed={selected === i - 1}
+                    onClick={() => select(i - 1)}
+                  >
+                    {day}
+                    {i > 0 && (
+                      <strong
+                        aria-current={i - 1 === todayIndex ? "date" : undefined}
+                      >
+                        {shift(start, i - 1).getDate()}
+                      </strong>
+                    )}
+                  </button>
+                ))}
               </div>
-            </header>
-            <div className="picker">
-              {["주간", ...workdays].map((day, i) => (
-                <button
-                  key={day}
-                  style={{ "--tint": colors[i - 1] ?? "#eee9ef" }}
-                  aria-pressed={selected === i - 1}
-                  onClick={() => select(i - 1)}
-                >
-                  {day}
-                  {i > 0 && (
-                    <strong
-                      aria-current={i - 1 === todayIndex ? "date" : undefined}
-                    >
-                      {shift(start, i - 1).getDate()}
-                    </strong>
-                  )}
-                </button>
-              ))}
-            </div>
-            <Sheet
-              key={keyOf(start)}
-              reminders={reminders}
-              session={session}
-              start={start}
-              go={go}
-              selected={selected}
-              today={today}
-            />
-          </article>
-        </ReviewContext.Provider>
-      )}
+              <Sheet
+                key={keyOf(start)}
+                reminders={reminders}
+                session={session}
+                start={start}
+                go={go}
+                selected={selected}
+                today={today}
+              />
+            </article>
+          </ReviewContext.Provider>
+        )}
+      </CategoryContext.Provider>
     </main>
   );
 }

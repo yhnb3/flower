@@ -4,6 +4,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { checkCategories } from "../../shared/weekly-contract.js";
 import {
   carryForward,
   emptyList,
@@ -97,16 +98,53 @@ function usePreview(key, read) {
     return () => window.removeEventListener("storage", sync);
   }, [key, read, error]);
 
-  function save(next) {
-    setData(next);
+  function save(next, { keepOnFailure = true } = {}) {
     try {
       localStorage.setItem(key, JSON.stringify(next));
+      setData(next);
       setError(false);
+      return true;
     } catch {
+      if (keepOnFailure) setData(next);
       setError(true);
+      return false;
     }
   }
   return { data, save, error, setData };
+}
+
+function readCategories(stored) {
+  if (!Object.keys(stored).length) return { categories: [] };
+  checkCategories(stored.categories);
+  return stored;
+}
+
+export function useCategories(session) {
+  const preview = usePreview(
+    session ? null : previewPrefix + "categories",
+    readCategories,
+  );
+  const entries = session
+    ? (session.getSnapshot().data?.categories ?? [])
+    : preview.data?.categories;
+  return {
+    entries,
+    error: preview.error,
+    add(category) {
+      // Don't offer a label that couldn't be stored alongside the local tasks.
+      if (!session)
+        return preview.save(
+          { categories: [...entries, category] },
+          { keepOnFailure: false },
+        );
+      const current = session.getSnapshot().data;
+      session.edit({
+        ...current,
+        categories: [...(current.categories ?? []), category],
+      });
+      return true;
+    },
+  };
 }
 
 export function useReminders(session) {

@@ -3,16 +3,14 @@ import { Button } from "@base-ui/react/button";
 import { Input } from "@base-ui/react/input";
 import {
   ArrowLeft,
-  Columns2,
+  Ellipsis,
   Pencil,
   Undo2,
   Redo2,
-  Save,
   Upload,
   ImagePlus,
   ZoomIn,
   ZoomOut,
-  Maximize,
   Layers,
   CircleHelp,
   MousePointer2,
@@ -29,12 +27,12 @@ import buttonCss from "./buttons.css?raw";
 
 const modes = [
   ["select", "선택", MousePointer2],
+  ["picture", "이미지", ImagePlus],
   ["text", "텍스트", Type],
   ["arrow", "지시선", MoveUpRight],
   ["shape", "도형", Shapes],
   ["pen", "펜", PenLine],
   ["erase", "지우개", Eraser],
-  ["pan", "이동", Hand],
 ];
 
 // The canvas engine owns zoom, selection and history state on these stable nodes.
@@ -58,10 +56,6 @@ export default React.memo(function EditorSurface() {
             <Redo2 />
           </Button>
         </div>
-        <Button id="save" aria-label="저장" title="저장">
-          <Save />
-          <span>저장</span>
-        </Button>
         <Button
           id="export"
           className="dark"
@@ -71,34 +65,28 @@ export default React.memo(function EditorSurface() {
           <Upload />
           <span>내보내기</span>
         </Button>
+        <button
+          id="more"
+          type="button"
+          popoverTarget="editor-tools"
+          aria-label="편집기 더보기"
+          title="더보기"
+        >
+          <Ellipsis />
+        </button>
       </header>
-      <nav>
-        <div className="group">
-          <Button id="picture">
-            <ImagePlus />
-            그림 불러오기
-          </Button>
-          <Button id="pair" title="앞뒷면 함께 불러오기">
-            <Columns2 aria-hidden="true" /> 앞뒷면
-          </Button>
-        </div>
-        <div className="group" id="zoom">
-          <Button id="minus" title="축소">
-            <ZoomOut />
-          </Button>
-          <Button id="percent" title="전체 보기" />
-          <Button id="plus" title="확대">
-            <ZoomIn />
-          </Button>
-          <Button id="fit" title="전체 보기">
-            <Maximize />
-          </Button>
-        </div>
-        <Button id="layers" title="그림 레이어">
+      <nav id="editor-tools" popover="auto" aria-label="추가 도구">
+        <Button id="layers">
           <Layers />
+          그림 레이어
         </Button>
-        <Button id="help" title="도움말">
+        <Button data-mode="pan">
+          <Hand />
+          화면 이동
+        </Button>
+        <Button id="help">
           <CircleHelp />
+          도움말
         </Button>
       </nav>
       <main>
@@ -106,8 +94,13 @@ export default React.memo(function EditorSurface() {
           {modes.map(([mode, label, Icon]) => (
             <Button
               key={mode}
-              id={mode === "shape" ? mode : undefined}
-              data-mode={mode}
+              id={mode === "shape" || mode === "picture" ? mode : undefined}
+              data-mode={mode === "picture" ? undefined : mode}
+              title={
+                mode === "picture"
+                  ? "이미지 한 장 또는 앞뒷면 두 장 불러오기"
+                  : label
+              }
             >
               <Icon />
               {label}
@@ -132,7 +125,16 @@ export default React.memo(function EditorSurface() {
       </main>
       <footer>
         <span id="hint" />
-        <span className="push" id="saveState" role="status" />
+        <span id="saveState" role="status" />
+        <div className="group" id="zoom">
+          <Button id="minus" aria-label="축소" title="축소">
+            <ZoomOut />
+          </Button>
+          <Button id="percent" title="전체 보기" />
+          <Button id="plus" aria-label="확대" title="확대">
+            <ZoomIn />
+          </Button>
+        </div>
       </footer>
       <dialog>
         <h2 />
@@ -147,11 +149,10 @@ export default React.memo(function EditorSurface() {
       <Input
         hidden
         type="file"
-        id="pairFiles"
+        id="photo"
         multiple
         accept="image/png,image/jpeg"
       />
-      <Input hidden type="file" id="photo" accept="image/png,image/jpeg" />
       <div hidden id="toast" role="alert" />
     </>
   );

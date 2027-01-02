@@ -43,6 +43,23 @@ export function createStore(scope, objects = false) {
           done(e.target.result.sort((a, b) => b.modified - a.modified));
       });
     },
+    get(id) {
+      return run("readonly", (s, done) => {
+        s.get(id).onsuccess = (e) => done(e.target.result);
+      });
+    },
+    remove(id, expected) {
+      return run("readwrite", (s, done, fail) => {
+        s.get(id).onsuccess = (e) => {
+          const previous = e.target.result;
+          if (!previous) return done();
+          if (previous.version !== expected)
+            return fail("다른 탭에서 수정했어요. 목록을 다시 확인해 주세요.");
+          s.delete(id);
+          done();
+        };
+      });
+    },
     save(data, expected) {
       return run("readwrite", (s, done, fail) => {
         s.get(data.id).onsuccess = (e) => {

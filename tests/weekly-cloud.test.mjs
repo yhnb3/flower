@@ -101,6 +101,19 @@ test("weekly API checks access and rejects malformed, oversized or foreign field
   assert.equal((await put(duplicate)).status, 422);
   invalid.weeks["2026-12-28"].lists.월.items[0].done = 1;
   assert.equal((await put(invalid)).status, 422);
+  const unknownCategory = record();
+  unknownCategory.weeks["2026-12-28"].lists.월.items[0].categoryId = "missing";
+  assert.equal((await put(unknownCategory)).status, 422);
+  for (const categories of [
+    [order, order],
+    [{ ...order, name: "  " }],
+    [{ ...order, color: "unsupported" }],
+  ]) {
+    assert.equal((await put({ ...record(), categories })).status, 422);
+  }
+  const invalidReminder = { ...record(), categories: [order] };
+  invalidReminder.reminders.items[0].categoryId = order.id;
+  assert.equal((await put(invalidReminder)).status, 422);
   const oversized = record();
   oversized.reminders.draft = "a".repeat(MAX_WEEKLY_BYTES);
   assert.equal((await put(oversized)).status, 413);
@@ -155,6 +168,123 @@ test("fresh devices load tasks, memos, drafts, reminders and atomic rollover wit
   );
   assert.equal(data.weeks["2026-12-28"].lists.화.draft, "입력 중");
   assert.deepEqual(data.reminders, record().reminders);
+});
+
+const order = { id: "order", name: "발주", color: "blue" };
+const sample = { id: "sample", name: "샘플", color: "rose" };
+
+test("draft category conflicts retain the typed title and can be resolved independently", async (t) => {
+  const { connect } = setup(t);
+  const a = connect("draft"),
+    b = connect("draft");
+  await a.open();
+  const initial = { ...record(), categories: [order, sample] };
+  a.edit(initial);
+  await a.flush();
+  await b.open();
+  const left = structuredClone(initial),
+    right = structuredClone(initial);
+  left.weeks["2026-12-28"].lists.화.draftCategoryId = order.id;
+  right.weeks["2026-12-28"].lists.화 = {
+    ...right.weeks["2026-12-28"].lists.화,
+    draft: "검수",
+    draftCategoryId: sample.id,
+  };
+  a.edit(left);
+  b.edit(right);
+  await a.flush();
+  await b.flush();
+  const conflict = b.getSnapshot().data.conflicts[0];
+  assert.equal(conflict.key, "draftCategory:2026-12-28/화");
+  assert.equal(b.resolve(conflict, order.id, "custom", "other"), false);
+  assert.ok(b.resolve(conflict, order.id, "alternative"));
+  await b.flush();
+  await a.refresh();
+  assert.deepEqual(a.getSnapshot().data.weeks["2026-12-28"].lists.화, {
+    items: [],
+    draft: "검수",
+    draftCategoryId: sample.id,
+  });
+});
+
+test("categories are optional, account-scoped and preserved across concurrent edits and rollover", async (t) => {
+  const { connect } = setup(t);
+  const a = connect("owner"),
+    b = connect("owner");
+  await a.open();
+  a.edit(record());
+  await a.flush();
+  await b.open();
+  const left = record(),
+    right = record();
+  left.categories = [order];
+  left.weeks["2026-12-28"].lists.월.items[1].categoryId = order.id;
+  right.categories = [sample];
+  right.weeks["2026-12-28"].lists.화.draftCategoryId = sample.id;
+  right.weeks["2026-12-28"].lists.월.items[1].title = "배송일 확인";
+  a.edit(left);
+  b.edit(right);
+  b.rollover(new Date(2027, 0, 2));
+  await a.flush();
+  await b.flush();
+  const reopened = connect("owner");
+  await reopened.open();
+  const { data, phase } = reopened.getSnapshot();
+  assert.equal(phase, "saved");
+  assert.deepEqual(data.categories, [order, sample]);
+  assert.equal(data.weeks["2026-12-28"].lists.화.draftCategoryId, sample.id);
+  assert.deepEqual(data.weeks["2027-01-04"].lists.월.items, [
+    { id: "open", title: "배송일 확인", done: false, categoryId: order.id },
+  ]);
+  const other = connect("other");
+  await other.open();
+  assert.deepEqual(other.getSnapshot().data, empty());
+});
+
+test("different category choices keep independent changes on both versions until resolved", async (t) => {
+  const { connect } = setup(t);
+  const a = connect("choices"),
+    b = connect("choices");
+  await a.open();
+  const initial = { ...record(), categories: [order, sample] };
+  a.edit(initial);
+  await a.flush();
+  await b.open();
+  const left = structuredClone(initial),
+    right = structuredClone(initial);
+  Object.assign(left.weeks["2026-12-28"].lists.월.items[1], {
+    categoryId: order.id,
+    done: true,
+  });
+  Object.assign(right.weeks["2026-12-28"].lists.월.items[1], {
+    categoryId: sample.id,
+    title: "발송",
+  });
+  a.edit(left);
+  b.edit(right);
+  await a.flush();
+  await b.flush();
+  const { data } = b.getSnapshot();
+  assert.equal(data.conflicts.length, 1);
+  const expected = {
+    at: "2026-12-28/월",
+    title: "발송",
+    done: true,
+    categoryId: order.id,
+  };
+  assert.deepEqual(data.conflicts[0].alternative, {
+    ...expected,
+    categoryId: sample.id,
+  });
+  assert.ok(b.resolve(data.conflicts[0], expected, "both"));
+  await b.flush();
+  await a.refresh();
+  const saved = a.getSnapshot().data;
+  assert.deepEqual(saved.categories, [order, sample]);
+  assert.deepEqual(
+    saved.weeks["2026-12-28"].lists.월.items.map((x) => x.categoryId),
+    [undefined, order.id, sample.id],
+  );
 });
 
 test("edits during a pending write use the new server revision", async (t) => {

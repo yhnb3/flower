@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { objectHandler } from "../api/studio-r2.js";
 import { createObjects } from "../api/_studio-objects.js";
+import { createEditorSync } from "../src/studio/editor-sync.js";
 import { createWorkspace } from "../src/studio/workspace.js";
 import { studioHandler } from "../api/studio.js";
 
@@ -36,6 +37,13 @@ function storage() {
     close() {},
     async list() {
       return structuredClone([...rows.values()]);
+    },
+    async get(id) {
+      return structuredClone(rows.get(id));
+    },
+    async remove(id, expected) {
+      assert.equal(rows.get(id)?.version, expected);
+      rows.delete(id);
     },
     async save(x, version) {
       assert.equal(rows.get(x.id)?.version ?? 0, version);
@@ -72,8 +80,9 @@ function setup(t) {
     () => db,
     () => adapter,
   );
-  const stats = { uploads: 0, downloads: 0, fail: false };
+  const stats = { uploads: 0, downloads: 0, fail: false, offline: false };
   t.mock.method(globalThis, "fetch", async (path, options) => {
+    if (stats.offline) throw Error("offline");
     if (path.startsWith("/api/")) {
       const req = new Request("https://app.test" + path, options);
       return path.startsWith("/api/studio-r2") ? handler(req) : legacy(req);
@@ -170,7 +179,10 @@ test("failed R2 write retains local pending copy, retry and conflict preserve or
   assert.equal((await workspace.refresh()).error, "");
   const stale = device("new");
   await stale.workspace.save("r2", project, 0);
-  assert.match((await stale.workspace.refresh()).error, /다른 기기/);
+  const conflict = await stale.workspace.refresh();
+  assert.match(conflict.error, /다른 기기/);
+  assert.equal(conflict.items[0].conflict, true);
+  assert.equal(conflict.items[0].remote, 0);
   assert.deepEqual(stale.r2.rows.get(id), { ...project, version: 1 });
   assert.equal(
     (await db.get("select revision from studio_r2_projects")).revision,
@@ -283,4 +295,188 @@ test("a previously pending edit stays on the legacy route after opt-in", async (
     id,
   );
   assert.ok(JSON.parse(saved.payload).doc.layers[0].asset);
+});
+
+for (const mode of ["off", "new"]) {
+  test(`editor autosync protects edits made during upload (${mode})`, async (t) => {
+    const { device } = setup(t);
+    const { workspace, local, r2 } = device(mode);
+    const source = workspace.forNew;
+    const store = source === "legacy" ? local : r2;
+    const save = ({ source, version, ...row }) =>
+      workspace.save(source, { ...row, pending: true }, version);
+    const sync = createEditorSync(
+      { ...project, source, version: 0 },
+      workspace,
+      save,
+    );
+    t.after(() => sync.close());
+    const gate = Promise.withResolvers();
+    const upload = workspace.upload;
+    const sent = [];
+    workspace.upload = async (row) => {
+      sent.push([row.name, row.remote]);
+      await gate.promise;
+      return upload(row);
+    };
+    const edit = (name) =>
+      sync.persist(
+        { ...project.doc, name, modified: 2 },
+        project.preview,
+        () => {},
+      );
+    await edit("원본");
+    const first = sync.flush();
+    assert.equal(sync.flush(), first);
+    await edit("수정본");
+    assert.equal(store.rows.get(id).doc.name, "수정본");
+    gate.resolve();
+    await first;
+    const saved = store.rows.get(id);
+    assert.equal(saved.doc.name, "수정본");
+    assert.equal(saved.pending, true);
+    assert.equal(saved.remote, 1);
+    await sync.flush();
+    assert.deepEqual(sent, [
+      ["원본", 0],
+      ["수정본", 1],
+    ]);
+    assert.equal(store.rows.get(id).pending, false);
+    const other = device(mode);
+    const { items } = await other.workspace.refresh();
+    assert.equal(items[0].doc.name, "수정본");
+    assert.equal(items[0].remote, 2);
+  });
+}
+
+for (const mode of ["off", "new"]) {
+  test(`permanently deleting trash requires matching revision, account and trash state (${mode})`, async (t) => {
+    const { device, db, stats } = setup(t);
+    const { workspace } = device(mode);
+    const source = workspace.forNew;
+    const path = source === "r2" ? "/api/studio-r2" : "/api/studio";
+    const table = source === "r2" ? "studio_r2_projects" : "studio_projects";
+    const attempt = (revision, user = "alice") =>
+      fetch(path + "?id=" + id + "&revision=" + revision, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + user },
+      });
+    await workspace.save(source, project, 0);
+    const [active] = (await workspace.refresh()).items;
+    await assert.rejects(workspace.purge(active));
+    assert.equal((await attempt(active.remote)).status, 409);
+    const pending = await workspace.save(
+      source,
+      { ...project, deleted: true, remote: active.remote },
+      active.version,
+    );
+    await assert.rejects(workspace.purge(pending));
+    const [trashed] = (await workspace.refresh()).items;
+    assert.equal((await attempt(0)).status, 422);
+    assert.equal((await attempt(trashed.remote, "bob")).status, 409);
+    assert.equal((await attempt(active.remote)).status, 409);
+    const second = device(mode).workspace;
+    const old = (await second.refresh()).items[0];
+    assert.equal(old.deleted, true);
+    stats.offline = true;
+    await assert.rejects(workspace.purge(trashed));
+    assert.equal((await workspace.refresh()).items.length, 1);
+    stats.offline = false;
+    await second.save(
+      source,
+      { ...project, remote: old.remote, deleted: false },
+      old.version,
+    );
+    await second.refresh();
+    await assert.rejects(workspace.purge(trashed), { status: 409 });
+    const [restored] = (await workspace.refresh()).items;
+    assert.equal(restored.deleted, false);
+    await workspace.save(
+      source,
+      { ...project, deleted: true, remote: restored.remote },
+      restored.version,
+    );
+    const [current] = (await workspace.refresh()).items;
+    await workspace.purge(current);
+    const row = await db.get(
+      "SELECT revision,payload FROM " + table + " WHERE user_id=? AND id=?",
+      "alice",
+      id,
+    );
+    assert.deepEqual(JSON.parse(row.payload), { purged: true });
+    assert.equal(row.revision, current.remote + 1);
+    assert.deepEqual((await workspace.refresh()).items, []);
+    assert.deepEqual((await second.refresh()).items, []);
+    assert.deepEqual((await device(mode).workspace.refresh()).items, []);
+    await assert.rejects(
+      workspace.upload({ ...current, deleted: false, remote: row.revision }),
+      { status: 409 },
+    );
+    await assert.rejects(
+      workspace.upload({ ...current, deleted: false, remote: 0 }),
+      { status: 409 },
+    );
+  });
+
+  test(`purge preserves an offline edit and lets it be copied to a new project (${mode})`, async (t) => {
+    const { device } = setup(t);
+    const a = device(mode).workspace,
+      b = device(mode).workspace;
+    const source = a.forNew;
+    await a.save(source, project, 0);
+    const [active] = (await a.refresh()).items;
+    const [other] = (await b.refresh()).items;
+    const name = "미전송 수정본";
+    await b.save(
+      source,
+      { ...project, name, doc: { ...project.doc, name }, remote: other.remote },
+      other.version,
+    );
+    await a.save(
+      source,
+      { ...project, remote: active.remote, deleted: true },
+      active.version,
+    );
+    const [trash] = (await a.refresh()).items;
+    await a.purge(trash);
+    const { items, error } = await b.refresh();
+    assert.match(error, /복사본/);
+    assert.equal(items[0].purgedRemotely, true);
+    assert.equal(items[0].pending, true);
+    assert.equal(items[0].name, name);
+    const copyId = crypto.randomUUID();
+    await b.save(
+      source,
+      { ...project, name, id: copyId, doc: { ...items[0].doc, id: copyId } },
+      0,
+    );
+    await b.pull(items[0]);
+    assert.equal((await b.refresh()).error, "");
+    const [copy] = (await a.refresh()).items;
+    assert.equal(copy.name, name);
+    assert.equal(copy.id, copyId);
+    assert.equal((await a.open(copy)).doc.layers[0].src, src);
+  });
+}
+test("purging R2 leaves the same legacy ID and shared image references intact", async (t) => {
+  const { device } = setup(t);
+  const { workspace } = device("new");
+  const otherId = crypto.randomUUID();
+  await workspace.save("legacy", project, 0);
+  await workspace.save("r2", { ...project, deleted: true }, 0);
+  await workspace.save(
+    "r2",
+    { ...project, id: otherId, doc: { ...project.doc, id: otherId } },
+    0,
+  );
+  const { items } = await workspace.refresh();
+  await workspace.purge(items.find((x) => x.deleted));
+  const next = device("new").workspace;
+  const result = await next.refresh();
+  assert.equal(result.error, "");
+  assert.equal(result.items.length, 2);
+  assert.equal(result.items.find((x) => x.source === "legacy").id, id);
+  const remaining = result.items.find((x) => x.source === "r2");
+  assert.equal(remaining.id, otherId);
+  assert.equal((await next.open(remaining)).doc.layers[0].src, src);
 });

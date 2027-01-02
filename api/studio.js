@@ -1,5 +1,6 @@
 import { connect } from "@tursodatabase/serverless";
 import { createClerkAuthenticator } from "./_auth.js";
+import { purgedPayload, readOrDeleteProject } from "./_studio-projects.js";
 import {
   assetPartSize,
   maxAssetParts,
@@ -93,31 +94,16 @@ export function studioHandler(authenticate, getDb) {
       const params = new URL(request.url).searchParams;
       if (params.has("asset"))
         return await handleImage(db, user, params, request);
+      if (request.method !== "PUT")
+        return await readOrDeleteProject(
+          db,
+          "studio_projects",
+          user,
+          request,
+          reply,
+        );
       const id = params.get("id");
-      if (request.method === "GET" && !id) {
-        const rows = await db.all(
-          "SELECT id,revision FROM studio_projects WHERE user_id=?",
-          user,
-        );
-        return reply(
-          rows.map((r) => ({ id: r.id, revision: Number(r.revision) })),
-        );
-      }
       if (!validStudioId(id)) return reply({}, 400);
-      if (request.method === "GET") {
-        const row = await db.get(
-          "SELECT payload,revision FROM studio_projects WHERE user_id=? AND id=?",
-          user,
-          id,
-        );
-        return row
-          ? reply({
-              data: JSON.parse(row.payload),
-              revision: Number(row.revision),
-            })
-          : reply({}, 404);
-      }
-      if (request.method !== "PUT") return reply({}, 405);
       if (!request.headers.get("content-type")?.includes("application/json"))
         return reply({}, 415);
       const bytes = await request.arrayBuffer();
@@ -155,11 +141,12 @@ export function studioHandler(authenticate, getDb) {
               payload,
             )
           : await db.get(
-              "UPDATE studio_projects SET payload=?,revision=revision+1 WHERE user_id=? AND id=? AND revision=? RETURNING revision",
+              "UPDATE studio_projects SET payload=?,revision=revision+1 WHERE user_id=? AND id=? AND revision=? AND payload<>? RETURNING revision",
               payload,
               user,
               id,
               body.revision,
+              purgedPayload,
             );
       return row ? reply({ revision: Number(row.revision) }) : reply({}, 409);
     } catch {

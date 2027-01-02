@@ -23,7 +23,6 @@
     env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 header,
-nav,
 footer,
 .row,
 .group,
@@ -84,7 +83,7 @@ svg {
   border-bottom-left-radius: 0;
 }
 #back,
-#save,
+#more,
 #export {
   flex: none;
 }
@@ -102,11 +101,31 @@ svg {
   color: var(--muted);
   flex: none;
 }
-nav {
-  padding: 14px 22px 10px;
+#editor-tools {
+  position: fixed;
+  inset: calc(env(safe-area-inset-top) + 66px)
+    calc(env(safe-area-inset-right) + 14px) auto auto;
+  padding: 6px;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-modal);
 }
-nav button {
-  padding: 0 10px;
+#editor-tools:popover-open {
+  display: grid;
+  gap: 5px;
+}
+#editor-tools button {
+  justify-content: flex-start;
+}
+#zoom button {
+  padding-inline: 9px;
+}
+#zoom svg {
+  width: 18px;
+  height: 18px;
 }
 #percent {
   min-width: 65px;
@@ -116,7 +135,7 @@ main {
   display: flex;
   flex: 1;
   min-height: 0;
-  padding: 8px 22px;
+  padding: 16px 22px 8px;
   gap: 10px;
   align-items: center;
 }
@@ -211,6 +230,13 @@ footer {
 }
 #zoom {
   margin-left: auto;
+}
+#saveState {
+  margin-inline: 6px;
+}
+#backup {
+  width: 100%;
+  margin-bottom: 12px;
 }
 #hint {
   overflow: hidden;
@@ -309,11 +335,17 @@ dialog .row {
   padding: 10px;
   border-radius: 8px;
 }
-#ink {
-  width: 45px;
-  height: 40px;
-  border: 0;
-  background: none;
+.text-colors label:first-child {
+  margin-right: auto;
+}
+.text-colors input[type="color"] {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--studio-edge);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  background: var(--studio-face);
+  cursor: pointer;
 }
 #alignment {
   width: 108px;
@@ -412,6 +444,18 @@ dialog textarea {
   border-radius: 6px;
   user-select: text;
 }
+.fill-swatch {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--studio-edge);
+  border-radius: 3px;
+  background: linear-gradient(135deg, white 44%, #c6403b 45% 55%, white 56%);
+}
+.no-fill {
+  margin-top: 12px;
+  width: 100%;
+}
 :host :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
@@ -446,7 +490,6 @@ dialog :is(textarea, input)::placeholder {
 
 @media (max-width: 1050px) {
   header,
-  nav,
   main,
   footer {
     padding-inline: 10px;
@@ -456,12 +499,10 @@ dialog :is(textarea, input)::placeholder {
   }
 }
 @media (max-width: 850px) {
-  #save span,
   #export span {
     display: none;
   }
-  header,
-  nav {
+  header {
     padding: 6px;
     gap: 6px;
   }
@@ -476,6 +517,10 @@ dialog :is(textarea, input)::placeholder {
 
 /* Keep tools and the selected object's actions in reach below the canvas. */
 @media (max-height: 640px), (max-width: 1000px) {
+  #toast {
+    top: 68px;
+    bottom: auto;
+  }
   main {
     flex-direction: column;
     padding: 4px 6px;
@@ -513,8 +558,7 @@ dialog :is(textarea, input)::placeholder {
   }
 }
 @media (max-width: 550px) {
-  header,
-  nav {
+  header {
     gap: 4px;
     padding: 5px 6px;
   }
@@ -523,16 +567,12 @@ dialog :is(textarea, input)::placeholder {
   }
   #back,
   #title,
-  nav button,
   #actions button {
     padding-inline: 5px;
     font-size: 13px;
     gap: 4px;
   }
   #title svg,
-  #percent,
-  #fit,
-  nav .group:first-child svg,
   #hint {
     display: none;
   }
@@ -549,8 +589,15 @@ dialog :is(textarea, input)::placeholder {
     grid-auto-flow: row;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  #actions:has(> :nth-child(8)) {
+  #actions:has(> :nth-child(7)) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #actions:has(> :nth-child(9)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #actions:has(> :nth-child(7)) button {
+    padding-inline: 2px;
+    gap: 1px;
   }
   #actions:has(button) input[type="color"] {
     width: 100%;
@@ -562,7 +609,16 @@ dialog :is(textarea, input)::placeholder {
     font-size: 12px;
   }
   #saveState {
-    margin: auto;
+    font-size: 11px;
+    min-width: 0;
+    margin-inline: 2px;
+    word-break: keep-all;
+  }
+  #zoom button {
+    padding-inline: 4px;
+  }
+  #percent {
+    min-width: 56px;
   }
   footer {
     padding: 0 4px;
@@ -572,22 +628,27 @@ dialog :is(textarea, input)::placeholder {
   }
 }
 @media (max-width: 360px) {
-  #help {
-    display: none;
-  }
   aside {
     gap: 2px;
   }
 }
+@media (min-width: 551px) and (max-width: 710px) and (min-height: 531px) {
+  #actions:has(> :nth-child(7)) {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
 @media (min-width: 551px) and (max-height: 530px) {
-  header,
-  nav {
+  header {
     padding-block: 2px;
   }
   main {
     flex-direction: row;
   }
   footer {
+    padding-block: 0 2px;
+  }
+  #hint {
     display: none;
   }
   aside {

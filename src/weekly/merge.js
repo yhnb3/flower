@@ -4,18 +4,21 @@ export const emptyDocument = () => ({ weeks: {}, reminders: emptyList() });
 export const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const taskKey = (id) => "task:" + id;
 export const draftKey = (at) => "draft:" + at;
+export const draftCategoryKey = (at) => "draftCategory:" + at;
 export const memoKey = (date, day = "") => "memo:" + date + "/" + day;
 
-// A task's identity survives rollover. Location, checkbox and title can change
+// A task's identity survives rollover. Location, checkbox, title and category can change
 // independently. Map order preserves the server order, appending new local IDs.
 export function fieldsOf(data) {
   const result = new Map();
   function addList(list, at) {
     if (list.draft) result.set(draftKey(at), list.draft);
-    for (const { id, title, done } of list.items) {
+    if (list.draftCategoryId)
+      result.set(draftCategoryKey(at), list.draftCategoryId);
+    for (const { id, title, done, categoryId } of list.items) {
       const key = taskKey(id);
       if (result.has(key)) throw new Error("DUPLICATE_WEEKLY_ID");
-      result.set(key, { at, title, done });
+      result.set(key, { at, title, done, ...(categoryId && { categoryId }) });
     }
   }
   addList(data.reminders, "reminders");
@@ -30,8 +33,9 @@ export function fieldsOf(data) {
   return result;
 }
 
-function documentOf(fields, conflicts) {
+function documentOf(fields, conflicts, categories) {
   const data = emptyDocument();
+  if (categories?.length) data.categories = categories;
   if (conflicts.length) data.conflicts = conflicts;
   for (const [key, value] of fields) {
     if (value === null || value === "") continue;
@@ -48,7 +52,9 @@ function documentOf(fields, conflicts) {
           id: key.slice(5),
           title: value.title,
           done: value.done,
+          ...(value.categoryId && { categoryId: value.categoryId }),
         });
+      else if (key.startsWith("draftCategory:")) list.draftCategoryId = value;
       else list.draft = value;
     }
   }
@@ -76,20 +82,31 @@ function mergeLines(base, local, remote) {
 function mergeTask(base, local, remote) {
   const title = pick(base.title, local.title, remote.title);
   const done = pick(base.done, local.done, remote.done);
+  // An unassigned category is a real choice, distinct from an unresolved edit.
+  const category = pick(
+    base.categoryId ?? null,
+    local.categoryId ?? null,
+    remote.categoryId ?? null,
+  );
   // A completion on the original day wins over automatic rollover.
   const completedAtSource =
     !base.done &&
     ((local.done && local.at === base.at) ||
       (remote.done && remote.at === base.at));
   const at = completedAtSource ? base.at : pick(base.at, local.at, remote.at);
-  if (at !== undefined && title !== undefined)
-    return { value: { at, title, done } };
-
-  // Keep independent checkbox and location changes on both choices.
-  return {
-    value: { ...remote, at: at ?? remote.at, done },
-    alternative: { ...local, at: at ?? local.at, done },
-  };
+  function version(source) {
+    const categoryId = category === undefined ? source.categoryId : category;
+    return {
+      at: at ?? source.at,
+      title: title ?? source.title,
+      done,
+      ...(categoryId && { categoryId }),
+    };
+  }
+  const value = version(remote);
+  if (at !== undefined && title !== undefined && category !== undefined)
+    return { value };
+  return { value, alternative: version(local) };
 }
 
 // null is a deletion. undefined means there is no trusted common ancestor.
@@ -169,7 +186,14 @@ export function mergeWeekly(base, local, remote, author) {
       });
     }
   }
-  return documentOf(result, conflicts);
+  // Category definitions are immutable. Keep both devices' additions, even
+  // when a category has no tasks yet or is only used by a pending choice.
+  const categories = new Map();
+  for (const data of [remote, local]) {
+    for (const category of data.categories ?? [])
+      categories.set(category.id, category);
+  }
+  return documentOf(result, conflicts, [...categories.values()]);
 }
 
 export function resolveWeekly(data, conflict, expected, choice, text) {
@@ -193,7 +217,7 @@ export function resolveWeekly(data, conflict, expected, choice, text) {
     fields.set(copy, alternative);
   } else if (
     choice === "custom" &&
-    !key.startsWith("task:") &&
+    (key.startsWith("draft:") || key.startsWith("memo:")) &&
     typeof text === "string"
   ) {
     fields.set(key, text);
@@ -201,5 +225,6 @@ export function resolveWeekly(data, conflict, expected, choice, text) {
   return documentOf(
     fields,
     data.conflicts.filter((c) => c.id !== id),
+    data.categories,
   );
 }

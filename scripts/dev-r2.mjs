@@ -77,7 +77,11 @@ const server = await createServer({
           if (!handler) return next();
           if (
             !["127.0.0.1:3000", "localhost:3000"].includes(req.headers.host) ||
-            !["GET", "PUT"].includes(req.method)
+            (!["GET", "PUT"].includes(req.method) &&
+              !(
+                req.method === "DELETE" &&
+                ["/api/studio", "/api/studio-r2"].includes(url.pathname)
+              ))
           ) {
             res.writeHead(403).end();
             return;

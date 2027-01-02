@@ -1,3 +1,4 @@
+import { createProjectSync } from "./project-sync.js";
 import {
   imageLimit,
   validImage,
@@ -54,7 +55,7 @@ export function createObjectCloud(getToken, store) {
       encoded += btoa(String.fromCharCode(...bytes.subarray(i, i + 24576)));
     return "data:" + ref.type + ";base64," + encoded;
   }
-  async function push(x) {
+  async function upload(x) {
     const { id, name, modified, folder, task, deleted } = x;
     const files = new Map();
     async function stage(source) {
@@ -105,31 +106,7 @@ export function createObjectCloud(getToken, store) {
     }
     const { revision } = await request("id=" + id, body);
     if (revision !== x.remote + 1) throw Error("서버 응답을 확인해 주세요.");
-    return store.save(
-      { ...x, remote: revision, pending: false, status: "동기화됨" },
-      x.version,
-    );
-  }
-  async function pull(id, version) {
-    const { data, revision } = await request("id=" + id);
-    if (
-      !validObjectProject(data) ||
-      data.id !== id ||
-      !Number.isSafeInteger(revision) ||
-      revision < 1
-    )
-      throw Error("서버 파일을 확인하세요.");
-    const preview = await download(data.preview);
-    return store.save(
-      {
-        ...data,
-        preview,
-        remote: revision,
-        pending: false,
-        status: "동기화됨",
-      },
-      version,
-    );
+    return revision;
   }
   // Opening a project is the only time its full-resolution images are needed.
   async function materialize(x) {
@@ -147,37 +124,9 @@ export function createObjectCloud(getToken, store) {
     }
     return store.save({ ...x, doc: { ...x.doc, layers } }, x.version);
   }
-  async function sync() {
-    const remote = await request();
-    const local = await store.list();
-    const byId = new Map(local.map((row) => [row.id, row]));
-    let failed = 0;
-    for (const row of remote) {
-      const x = byId.get(row.id);
-      if (x && (x.pending || x.remote >= row.revision)) continue;
-      try {
-        await pull(row.id, x?.version ?? 0);
-      } catch {
-        failed++;
-      }
-    }
-    const errors = new Set();
-    if (failed)
-      errors.add(`작업 ${failed}개를 받지 못했어요. 동기화를 다시 시도하세요.`);
-    for (const x of local.filter((x) => x.pending)) {
-      try {
-        await push(x);
-      } catch (e) {
-        errors.add(
-          e.message?.includes("다른 기기")
-            ? e.message
-            : e.message?.includes("32MiB")
-              ? "이미지당 32MiB 초과 · 기기에만 저장됨"
-              : "기기에만 저장됨 · 동기화 재시도 필요",
-        );
-      }
-    }
-    return [...errors].join(" / ");
-  }
-  return { sync, pull, materialize };
+  const sync = createProjectSync(request, store, upload, async (data) => {
+    if (!validObjectProject(data)) throw Error("서버 파일을 확인하세요.");
+    return { ...data, preview: await download(data.preview) };
+  });
+  return { ...sync, materialize };
 }

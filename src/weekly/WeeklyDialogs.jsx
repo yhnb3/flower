@@ -13,7 +13,7 @@ export function downloadWeekly(data, name = "weekly-backup") {
   window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
-function Modal({ title, close, children }) {
+export function Modal({ title, close, children }) {
   const dialog = useRef(null);
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -55,12 +55,6 @@ function location(at) {
   );
 }
 
-function describe(value, task) {
-  if (!task) return value || "비어 있음";
-  if (!value) return "삭제됨";
-  return (value.done ? "완료 · " : "미완료 · ") + (value.title || "제목 없음");
-}
-
 function Review({ item, current, session, close, next, pager }) {
   // A draft in the review dialog must survive paging, dismissal and reload.
   const draftKey = "hwa-weekly-review:" + session.author + ":" + item.id;
@@ -76,13 +70,30 @@ function Review({ item, current, session, close, next, pager }) {
   const [stale, setStale] = useState(false);
   const task = item.key.startsWith("task:");
   const memo = item.key.startsWith("memo:");
+  const category = item.key.startsWith("draftCategory:");
+  const categories = session.getSnapshot().data.categories ?? [];
+  function categoryName(id) {
+    return categories.find((entry) => entry.id === id)?.name ?? "카테고리 없음";
+  }
+  function describe(value) {
+    if (category) return categoryName(value);
+    if (!task) return value || "비어 있음";
+    if (!value) return "삭제됨";
+    const description = [
+      value.done ? "완료" : "미완료",
+      value.title || "제목 없음",
+    ];
+    if ([item.base, item.alternative, current].some((task) => task?.categoryId))
+      description.push(categoryName(value.categoryId));
+    return description.join(" · ");
+  }
   const mine = item.author === session.author;
   const waiting = !session.archived(item);
   const at = task
     ? (current ?? item.alternative ?? item.base)?.at
     : item.key.slice(item.key.indexOf(":") + 1);
   const [text, setText] = useState(() =>
-    task
+    task || category
       ? ""
       : (draft ??
         [current, item.alternative].filter(Boolean).join(memo ? "\n" : " ")),
@@ -106,13 +117,20 @@ function Review({ item, current, session, close, next, pager }) {
     <>
       <div className="review-heading">
         <strong>
-          {caption} · {task ? "할 일" : memo ? "메모" : "입력 중인 내용"}
+          {caption} ·{" "}
+          {task
+            ? "할 일"
+            : memo
+              ? "메모"
+              : category
+                ? "새 할 일 카테고리"
+                : "입력 중인 내용"}
         </strong>
         {pager}
       </div>
       <div className="review-base">
         <strong>수정 전</strong>
-        <p>{item.base === null ? "내용 없음" : describe(item.base, task)}</p>
+        <p>{item.base === null ? "내용 없음" : describe(item.base)}</p>
       </div>
       {choices.map(([name, label, value]) => (
         <label key={name} className="review-choice">
@@ -128,12 +146,12 @@ function Review({ item, current, session, close, next, pager }) {
               {task && value && value.at !== at
                 ? location(value.at) + " · "
                 : ""}
-              {describe(value, task)}
+              {describe(value)}
             </p>
           </span>
         </label>
       ))}
-      {task ? (
+      {category ? null : task ? (
         current &&
         item.alternative && (
           <label className="review-choice">

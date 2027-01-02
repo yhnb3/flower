@@ -9,5 +9,11 @@ export default {
       },
     },
   },
-  optimizeDeps: { include: ["react-aria-components", "@base-ui/react/select"] },
+  optimizeDeps: {
+    include: [
+      "react-aria-components",
+      "@base-ui/react/select",
+      "@base-ui/react/menu",
+    ],
+  },
 };

@@ -15,6 +15,7 @@ export function mountEditor(
   leave,
   setActions,
   setPanel,
+  clipboard,
 ) {
   resizePanel(root);
   const controller = new AbortController(),
@@ -158,6 +159,17 @@ export function mountEditor(
     n.x = clamp(n.x, 0, W - b.w);
     n.y = clamp(n.y, 0, H - b.h);
   }
+  function leader(n, b) {
+    if (n.ax == null) return null;
+    const x = clamp(n.ax, b.x - 7, b.x + b.w + 7);
+    const y = clamp(n.ay, b.y - 7, b.y + b.h + 7);
+    if (x === n.ax && y === n.ay) return null;
+    return { x, y, u: n.ax, v: n.ay, width: n.width ?? 3.6 };
+  }
+  const closedShape = (n) => ["rect", "oval", "button"].includes(n.kind);
+  const validFill = (n) =>
+    n.fill == null ||
+    (typeof n.fill === "string" && /^#[a-f0-9]{6}$/i.test(n.fill));
   function arrow(g, x, y, u, v, color = orange, width = 3.6) {
     const a = Math.atan2(y - v, x - u);
     g.save();
@@ -192,6 +204,51 @@ export function mountEditor(
     }
     return previewImage(small, width);
   }
+  // Erase only the transparent ink surface. White strokes from older files
+  // remain regular brush strokes. Preview, export and editing share this path.
+  const ink = document.createElement("canvas");
+  function paintInk(target) {
+    if (!doc.strokes.length) return;
+    const masked = doc.strokes.some((stroke) => stroke.erase);
+    const g = masked ? ink.getContext("2d") : target;
+    if (masked) {
+      const { width, height } = target.canvas;
+      if (ink.width !== width || ink.height !== height) {
+        ink.width = width;
+        ink.height = height;
+      }
+      g.setTransform(width / W, 0, 0, height / H, 0, 0);
+      g.clearRect(0, 0, W, H);
+    }
+    for (const stroke of doc.strokes) {
+      const l = doc.layers[stroke.layer],
+        pts = stroke.points;
+      if (l?.hidden) continue;
+      g.save();
+      if (l) {
+        g.translate(l.x, l.y);
+        g.scale(l.w / stroke.base, l.w / stroke.base);
+      }
+      if (stroke.erase) g.globalCompositeOperation = "destination-out";
+      g.strokeStyle = stroke.color;
+      g.lineWidth = stroke.width;
+      g.lineCap = g.lineJoin = "round";
+      g.beginPath();
+      const [x, y] = pts[0];
+      if (pts.every(([u, v]) => u === x && v === y)) {
+        // A tap has no segment for WebKit to stroke.
+        g.fillStyle = stroke.color;
+        g.arc(x, y, stroke.width / 2, 0, Math.PI * 2);
+        g.fill();
+      } else {
+        g.moveTo(x, y);
+        for (const p of pts) g.lineTo(...p);
+        g.stroke();
+      }
+      g.restore();
+    }
+    if (masked) target.drawImage(ink, 0, 0, W, H);
+  }
   function paint(c, notes = true, edit = false) {
     const g = c.getContext("2d");
     g.save();
@@ -212,35 +269,17 @@ export function mountEditor(
           );
       }
     });
-    for (const stroke of doc.strokes) {
-      const l = doc.layers[stroke.layer],
-        pts = stroke.points;
-      if (l?.hidden) continue;
-      g.save();
-      if (l) {
-        g.translate(l.x, l.y);
-        g.scale(l.w / stroke.base, l.w / stroke.base);
-      }
-      g.strokeStyle = stroke.color;
-      g.lineWidth = stroke.width;
-      g.lineCap = g.lineJoin = "round";
-      g.beginPath();
-      g.moveTo(...pts[0]);
-      g.lineTo(pts[0][0] + 0.001, pts[0][1]);
-      for (const p of pts) g.lineTo(...p);
-      g.stroke();
-      g.restore();
-    }
+    paintInk(g);
     if (notes) for (const n of doc.shapes) renderShape(g, n);
     if (notes)
       for (const n of doc.notes) {
         let b = box(g, n);
-        if (n.ax != null) {
-          let x = clamp(n.ax, b.x - 7, b.x + b.w + 7),
-            y = clamp(n.ay, b.y - 7, b.y + b.h + 7);
-          if (x !== n.ax || y !== n.ay)
-            arrow(g, n.ax, n.ay, x, y, n.line, n.width);
+        if (n.fill) {
+          g.fillStyle = n.fill;
+          g.fillRect(b.x - 6, b.y - 6, b.w + 12, b.h + 8);
         }
+        const line = leader(n, b);
+        if (line) arrow(g, n.ax, n.ay, line.x, line.y, n.line, n.width);
 
         g.fillStyle = n.color || "#34373f";
         g.textAlign = n.align || "left";
@@ -298,6 +337,60 @@ export function mountEditor(
     t.hidden = false;
     timer = setTimeout(() => (t.hidden = true), 3000);
   }
+  async function chooseColor(title, initial, apply, clearable = false) {
+    const before = doc,
+      target = selected();
+    const { default: Palette } =
+      await import("../design-system/Palette.jsx").catch(() => ({}));
+    if (stopped || dialog.open || doc !== before || selected() !== target)
+      return;
+    function accept(hex) {
+      if (hex !== initial) change(() => apply(hex));
+      dialog.close();
+    }
+    const color = initial ?? "#ffffff";
+    modal(
+      title,
+      <div id="colors">
+        {Palette ? (
+          <Palette initial={color} apply={accept} />
+        ) : (
+          <input type="color" aria-label={title} defaultValue={color} />
+        )}
+        {clearable && (
+          <Button className="no-fill" onClick={() => accept(null)}>
+            <span aria-hidden="true" className="fill-swatch" />
+            채우기 없음
+          </Button>
+        )}
+      </div>,
+      "색상 적용",
+      () => change(() => apply($("#colors input").value)),
+    );
+    $("#ok").hidden = !!Palette;
+  }
+  function fillTool(n) {
+    const label = n.kind ? "채우기" : "배경색";
+    const title = n.kind ? "도형 채우기" : "텍스트 배경색";
+    function setFill(hex) {
+      if (hex) n.fill = hex;
+      else delete n.fill;
+    }
+    return (
+      <Button
+        key="fill"
+        title={title}
+        onClick={() => chooseColor(title, n.fill ?? null, setFill, true)}
+      >
+        <span
+          aria-hidden="true"
+          className="fill-swatch"
+          style={{ background: n.fill }}
+        />
+        {label}
+      </Button>
+    );
+  }
   function refresh() {
     $("#title span").textContent = doc.name;
     $("#undo").disabled = !undo.length;
@@ -321,12 +414,13 @@ export function mountEditor(
     }
     if (n) {
       if (n.kind) {
-        if (n.kind === "measure") action("실측 입력", () => measure(n));
+        if (["measure", "both"].includes(n.kind))
+          action("실측 입력", () => measure(n));
         tools.push(lineTools(n));
-        action("복제", duplicate);
+        if (closedShape(n)) tools.push(fillTool(n));
       } else if (n.text) {
         action("글자 편집", () => edit(n));
-        action("복제", duplicate);
+        tools.push(fillTool(n));
         if (n.ax != null) tools.push(lineTools(n));
         else {
           action("작게", () => sizeBy(-2));
@@ -334,59 +428,16 @@ export function mountEditor(
         }
       } else {
         if (n.sample != null) {
-          hint("템플릿 원단 색상");
-          tools.push(
-            <Input
-              key="fabric"
-              type="color"
-              title="템플릿 원단 색상"
-              value={doc.colorway ?? "#ffffff"}
-              onValueChange={(value) =>
-                change(() => {
-                  doc.colorway = value;
-                })
-              }
-            />,
+          action("원단 색상", () =>
+            chooseColor("원단 색상", doc.colorway ?? "#ffffff", (hex) => {
+              doc.colorway = hex;
+            }),
           );
-          action("색상표", async () => {
-            const before = doc;
-            try {
-              const { default: Palette } =
-                await import("../design-system/Palette.jsx");
-              if (stopped || dialog.open || doc !== before) return;
-              modal(
-                "원단 색상",
-                <div id="colors">
-                  <Palette
-                    initial={doc.colorway ?? "#ffffff"}
-                    apply={(hex) => {
-                      change(() => {
-                        doc.colorway = hex;
-                      });
-                      dialog.close();
-                    }}
-                  />
-                </div>,
-                "닫기",
-                () => {},
-              );
-              $("#ok").hidden = true;
-            } catch {
-              toast("색상표를 열 수 없어요. 기본 색상 선택을 이용하세요.");
-            }
-          });
         }
         action(n.locked ? "잠금 해제" : "잠그기", () =>
           change(() => (n.locked = !n.locked)),
         );
         if (!n.locked) {
-          for (const k of [-1, 1])
-            action(k < 0 ? "작게" : "크게", () =>
-              change(() => {
-                resizeLayer(n, n.w * (k < 0 ? 0.9 : 1.1));
-                bound(n);
-              }),
-            );
           action("중앙", () =>
             change(() => {
               n.x = (W - n.w) / 2;
@@ -395,11 +446,16 @@ export function mountEditor(
           );
         }
       }
+      if (n.kind || n.text) {
+        action("복제", duplicate);
+        action("복사", copySelection);
+      }
+      if (clipboard.current) action("붙여넣기", paste);
       if (!n.locked) action("삭제", remove, "danger");
       action("완료", () => tool("select"), "dark");
     } else if (["pen", "erase"].includes(mode)) {
       const pen = mode === "pen";
-      hint(pen ? "펜 굵기" : "흰색 가리기");
+      hint(pen ? "펜 굵기" : "지우개 굵기");
       tools.push(
         <BrushControls
           key={mode}
@@ -414,22 +470,24 @@ export function mountEditor(
           }}
         />,
       );
-    } else
+    } else {
+      if (mode === "select" && clipboard.current) action("붙여넣기", paste);
       hint(
         {
           shape: kinds[shapeType] + " · 드래그로 그리기",
-          select: "그림이나 글자를 선택하세요 · 글자를 두 번 누르면 편집",
+          select: "그림, 도형, 지시선이나 글자를 선택하세요",
           text: "글자를 놓을 곳을 누르세요",
           arrow: "표시할 부위에서 글자를 놓을 곳까지 끌어주세요",
           pan: "확대한 화면을 끌어 이동하세요",
         }[mode],
       );
+    }
     setActions(tools);
     $("#hint").textContent = n?.kind
       ? "두 원으로 크기 조절 · 가운데를 끌어 이동"
       : n?.text
         ? n.ax != null
-          ? "주황 원으로 화살촉 이동 · 글자는 따로 드래그"
+          ? "선을 끌어 함께 이동 · 주황 원으로 화살촉 이동"
           : "글자를 끌어 이동 · 두 번 눌러 편집"
         : n?.locked
           ? "그림 잠김 · 잠금 해제 후 이동 가능"
@@ -441,26 +499,71 @@ export function mountEditor(
   let widths = { pen: 1.5, erase: 28 },
     penColor = "#34373f",
     lastTap = null;
+  function objectBounds(n) {
+    if (n.kind) return shapeBounds(n);
+    const b = box(canvas.getContext("2d"), n);
+    if (n.ax == null) return b;
+    const x = Math.min(n.ax, b.x),
+      y = Math.min(n.ay, b.y);
+    return {
+      x,
+      y,
+      w: Math.max(n.ax, b.x + b.w) - x,
+      h: Math.max(n.ay, b.y + b.h) - y,
+    };
+  }
+  function moveNote(n, a, dx, dy) {
+    const b = objectBounds(a);
+    dx = clamp(dx, -b.x, W - b.x - b.w);
+    dy = clamp(dy, -b.y, H - b.y - b.h);
+    n.x = a.x + dx;
+    n.y = a.y + dy;
+    if (a.ax != null) {
+      n.ax = a.ax + dx;
+      n.ay = a.ay + dy;
+    }
+  }
+  // Offset successive copies as a unit, stepping back from the canvas edge.
+  function offset(before, after, step, index) {
+    const forward = Math.floor(after / step);
+    const backward = Math.floor(before / step);
+    if (forward + backward <= 0) return after > before ? after : -before;
+    const slot = ((index - 1) % (forward + backward)) + 1;
+    return step * (slot <= forward ? slot : forward - slot);
+  }
+  function insertCopy(n, index) {
+    const b = objectBounds(n);
+    const x = offset(b.x, W - b.x - b.w, n.kind ? 36 : 32, index);
+    const y = offset(b.y, H - b.y - b.h, n.kind ? 36 : 54, index);
+    change(() => {
+      const v = structuredClone(n);
+      mode = "select";
+      if (n.kind) {
+        moveShape(v, n, x, y);
+        sel = { s: doc.shapes.push(v) - 1 };
+      } else {
+        moveNote(v, n, x, y);
+        sel = { n: doc.notes.push(v) - 1 };
+      }
+    });
+  }
   function duplicate() {
     const n = selected();
-    if (n?.kind) {
-      change(() => {
-        const v = { ...n };
-        moveShape(v, n, 36, 36);
-        sel = { s: doc.shapes.push(v) - 1 };
-      });
-      return;
-    }
-    if (!n?.text) return;
-    change(() => {
-      const v = { ...n, x: n.x + 32, y: n.y + 54 };
-      bound(v);
-      if (n.ax != null) {
-        v.ax = clamp(n.ax + 32, 0, W);
-        v.ay = clamp(n.ay + 54, 0, H);
-      }
-      sel = { n: doc.notes.push(v) - 1 };
-    });
+    if (n?.kind || n?.text) insertCopy(n, 1);
+  }
+  let pasteCount = 0;
+  function copySelection() {
+    const n = selected();
+    if (!n?.kind && !n?.text) return;
+    clipboard.current = structuredClone(n);
+    pasteCount = 0;
+    refresh();
+    toast("복사했어요. 다른 도식화에도 붙여넣을 수 있어요.");
+  }
+  function paste() {
+    if (!clipboard.current) return;
+    $("#toast").hidden = true;
+    insertCopy(clipboard.current, ++pasteCount);
   }
   function sizeBy(delta) {
     const n = selected(),
@@ -531,7 +634,10 @@ export function mountEditor(
   }
   $("#plus").onclick = () => magnify(1.25);
   $("#minus").onclick = () => magnify(0.8);
-  $("#percent").onclick = $("#fit").onclick = () => fit();
+  $("#percent").onclick = fit;
+  $("#editor-tools").onclick = (e) => {
+    if (e.target.closest("button")) $("#editor-tools").hidePopover();
+  };
 
   const observer = new ResizeObserver(layout);
   observer.observe(stage);
@@ -581,6 +687,7 @@ export function mountEditor(
         size: +$("#size").value,
         bold: $("#bold").checked,
         color: $("#ink").value,
+        fill: $("#use-fill").checked ? $("#text-fill").value : null,
         align: alignment,
       };
     }
@@ -610,12 +717,6 @@ export function mountEditor(
             <Input type="checkbox" id="bold" defaultChecked={!!n.bold} />
             굵게
           </label>
-          <Input
-            type="color"
-            id="ink"
-            aria-label="글자 색"
-            defaultValue={n.color || "#34373f"}
-          />
           <StudioSelect
             label="글자 정렬"
             container={dialog}
@@ -631,6 +732,27 @@ export function mountEditor(
             }}
           />
         </div>
+        <div className="row text-colors">
+          <label>
+            글자색
+            <Input
+              type="color"
+              id="ink"
+              aria-label="글자 색"
+              defaultValue={n.color || "#34373f"}
+            />
+          </label>
+          <label>
+            <Input type="checkbox" id="use-fill" defaultChecked={!!n.fill} />
+            배경색
+          </label>
+          <Input
+            type="color"
+            id="text-fill"
+            aria-label="텍스트 배경색"
+            defaultValue={n.fill ?? "#ffffff"}
+          />
+        </div>
         <div id="sampleText" />
         <small id="warning" />
       </>,
@@ -643,10 +765,11 @@ export function mountEditor(
             "글자 크기(10~128), 줄바꿈과 내용을 확인하세요.";
           return false;
         }
-        const { text, ...format } = v;
+        const { text, fill, ...format } = v;
         style = format;
         change(() => {
           Object.assign(n, v);
+          if (!fill) delete n.fill;
           bound(n);
           if (create) doc.notes.push(n);
           sel = { n: doc.notes.indexOf(n) };
@@ -660,14 +783,19 @@ export function mountEditor(
       p.textContent = v.text || "가나다";
       Object.assign(p.style, {
         color: v.color,
+        backgroundColor: v.fill ?? "#ffffff",
         fontWeight: v.bold ? "700" : "500",
         fontSize: clamp(v.size, 10, 64) + "px",
         textAlign: v.align,
       });
     }
-    dialog
-      .querySelectorAll("input,textarea")
-      .forEach((el) => (el.oninput = preview));
+    dialog.querySelectorAll("input,textarea").forEach(
+      (el) =>
+        (el.oninput = () => {
+          if (el.id === "text-fill") $("#use-fill").checked = true;
+          preview();
+        }),
+    );
     preview();
     $("textarea").focus();
   }
@@ -690,20 +818,30 @@ export function mountEditor(
 
   $("#help").onclick = () =>
     modal(
-      "더탐나 도식화 Studio",
+      "도식화 작업실 도움말",
       <>
         <p>
-          그림 불러오기로 PNG 또는 JPG를 넣고, 그림을 선택해 이동·크기 조절 후
-          잠그세요.
+          이미지 버튼에서 PNG나 JPG 한 장 또는 앞뒷면 두 장을 선택하세요. 위치와
+          크기를 조절한 뒤 잠그세요.
         </p>
         <p>
-          펜으로 덧그리거나 지우개로 흰색을 칠한 뒤 텍스트를 추가하세요.
-          지시선은 표시할 부위에서 글자 쪽으로 끕니다. 글자는 두 번 눌러
-          편집하세요.
+          지우개는 펜으로 그린 선만 지웁니다. 원본 그림은 유지됩니다. 지시선은
+          표시할 부위에서 글자 쪽으로 끕니다. 글자는 두 번 눌러 편집하세요.
+        </p>
+        <p>두 손가락이나 마우스 가운데 버튼으로 화면을 이동할 수 있어요.</p>
+        <p>
+          도형은 채우기, 글자와 지시선은 배경색을 눌러 색을 고르세요. 채우기
+          없음을 선택하면 다시 투명해집니다.
         </p>
         <p>
-          V 선택 · T 텍스트 · A 지시선 · P 펜 · E 지우개 · H 이동 · ⌘/Ctrl D
-          복제 · Z 실행 취소 · Shift Z 다시 실행 · S 저장
+          도형, 지시선 또는 글자를 선택하고 복사한 뒤 같은 작업실의 다른
+          도식화에도 붙여넣을 수 있어요. 지시선은 선을 끌면 글자와 함께
+          움직입니다.
+        </p>
+        <p>V 선택 · T 텍스트 · A 지시선 · P 펜 · E 지우개 · H 이동</p>
+        <p>
+          ⌘/Ctrl+C 복사 · ⌘/Ctrl+V 붙여넣기 · ⌘/Ctrl+D 복제 · ⌘/Ctrl+Z 실행 취소
+          · ⌘/Ctrl+Shift+Z 다시 실행 · ⌘/Ctrl+S 편집 파일 백업
         </p>
       </>,
       "닫기",
@@ -737,7 +875,8 @@ export function mountEditor(
     refresh();
   }
   stage.onpointerdown = (e) => {
-    if (actions.contains(e.target) || e.button !== 0) return;
+    if (actions.contains(e.target) || ![0, 1].includes(e.button)) return;
+    if (e.button === 1) e.preventDefault();
     stage.setPointerCapture(e.pointerId);
     points.set(e.pointerId, e);
     if (points.size >= 2) {
@@ -747,9 +886,9 @@ export function mountEditor(
     }
     let p = pos(e),
       n = selected(),
-      kind = mode;
-    if (mode !== "pan" && !hit(p, { x: 0, y: 0, w: W, h: H })) return;
-    if (mode === "select") {
+      kind = e.button === 1 ? "pan" : mode;
+    if (kind !== "pan" && !hit(p, { x: 0, y: 0, w: W, h: H })) return;
+    if (kind === "select") {
       let near = (x, y) => Math.hypot(x - p.x, y - p.y) * scale < 22;
       if (
         n?.kind &&
@@ -767,6 +906,17 @@ export function mountEditor(
           if (hit(p, box(canvas.getContext("2d"), doc.notes[i]), 12 / scale)) {
             sel = { n: i };
             break;
+          }
+        if (!sel)
+          for (let i = doc.notes.length - 1; i >= 0; i--) {
+            const note = doc.notes[i];
+            if (note.ax == null) continue;
+            const line = leader(note, box(canvas.getContext("2d"), note));
+            if (line && shapeHit(p, line)) {
+              sel = { n: i };
+              kind = "leader";
+              break;
+            }
           }
         if (!sel)
           for (let i = doc.shapes.length - 1; i >= 0; i--)
@@ -789,6 +939,7 @@ export function mountEditor(
       }
     }
     drag = { p, kind, dx, dy, start: e, n: n && { ...n }, prev: snapshot() };
+    if (kind === "pan") return;
 
     if (kind === "shape") {
       const obj = {
@@ -803,6 +954,10 @@ export function mountEditor(
       sel = { s: doc.shapes.push(obj) - 1 };
       drag.n = { ...obj };
     }
+    if (kind === "erase" && !doc.strokes.some((s) => !s.erase)) {
+      drag = null;
+      return;
+    }
     if (kind === "pen" || kind === "erase") {
       let layer = -1;
       doc.layers.forEach((l, i) => {
@@ -812,7 +967,8 @@ export function mountEditor(
       const stroke = {
         layer,
         base: l?.w || 1,
-        color: kind === "pen" ? penColor : "#ffffff",
+        color: penColor,
+        ...(kind === "erase" ? { erase: true } : {}),
         width: widths[kind],
         points: [],
       };
@@ -873,6 +1029,8 @@ export function mountEditor(
       if (d.kind === "tip") {
         n.ax = clamp(a.ax + x, 0, W);
         n.ay = clamp(a.ay + y, 0, H);
+      } else if (d.kind === "leader") {
+        moveNote(n, a, x, y);
       } else if (d.kind === "resize") {
         resizeLayer(n, a.w + x);
         bound(n);
@@ -947,20 +1105,30 @@ export function mountEditor(
     magnify(Math.exp(-e.deltaY * 0.002));
   };
   const keydown = (e) => {
-    if (
-      e.isComposing ||
-      drag ||
-      e
-        .composedPath()[0]
-        .closest?.("#actions input, .studio-select, .studio-select-position")
-    )
-      return;
+    if (e.defaultPrevented || e.isComposing || drag || pinch) return;
+    const target = e.composedPath()[0];
     if (dialog.open) {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !$("#ok").hidden)
         $("#ok").click();
       return;
     }
+    if (
+      target.isContentEditable ||
+      target.closest?.("input, textarea, select, .studio-select-position")
+    )
+      return;
     let k = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+      const copying =
+        (k === "c" || e.code === "KeyC") && (sel?.s != null || sel?.n != null);
+      const pasting = (k === "v" || e.code === "KeyV") && clipboard.current;
+      if (copying || pasting) {
+        e.preventDefault();
+        if (!e.repeat) copying ? copySelection() : paste();
+        return;
+      }
+    }
+    if (target.closest?.(".studio-select")) return;
     if (e.metaKey || e.ctrlKey) {
       if (k === "d") {
         e.preventDefault();
@@ -969,7 +1137,8 @@ export function mountEditor(
       }
       if (k === "z" || k === "s") {
         e.preventDefault();
-        $(k === "s" ? "#save" : e.shiftKey ? "#redo" : "#undo").click();
+        if (k === "s") backup();
+        else $(e.shiftKey ? "#redo" : "#undo").click();
       }
       return;
     }
@@ -1005,17 +1174,7 @@ export function mountEditor(
     if (m) tool(m);
   };
 
-  $("#picture").onclick = () => {
-    if (
-      (doc.layers.some(Boolean) || doc.strokes.length) &&
-      !doc.example &&
-      !confirm(
-        "현재 그림과 펜·지우개 획을 새 그림으로 교체할까요? 글자와 지시선은 유지합니다.",
-      )
-    )
-      return;
-    $("#photo").click();
-  };
+  $("#picture").onclick = () => $("#photo").click();
   async function decode(src) {
     if (!/^data:image\/(png|jpeg);base64,/.test(src)) throw Error();
     if (images.has(src)) return images.get(src);
@@ -1025,15 +1184,6 @@ export function mountEditor(
     images.set(src, img);
     return img;
   }
-  $("#pair").onclick = () => {
-    if (
-      (doc.layers.some(Boolean) || doc.strokes.length) &&
-      !confirm("기존 그림과 펜 획을 앞뒷면 사진으로 교체할까요?")
-    )
-      return;
-    toast("앞면과 뒷면 이미지 두 장을 선택하세요.");
-    $("#pairFiles").click();
-  };
   async function readLayer(f, i, count) {
     const src = await new Promise((ok, no) => {
       const r = new FileReader();
@@ -1053,12 +1203,21 @@ export function mountEditor(
       y: (H - h) / 2,
     };
   }
-  $("#pairFiles").onchange = $("#photo").onchange = async (e) => {
+  $("#photo").onchange = async (e) => {
     const files = Array.from(e.target.files);
     e.target.value = "";
     if (!files.length) return;
-    if (files.length !== (e.target.id === "pairFiles" ? 2 : 1))
-      return toast("앞뒷면 이미지 두 장을 선택하세요.");
+    if (files.length > 2)
+      return toast("이미지 한 장 또는 앞뒷면 두 장을 선택하세요.");
+    if (
+      (doc.layers.some(Boolean) || doc.strokes.length) &&
+      !confirm(
+        doc.example
+          ? "기존 예시를 선택한 이미지로 교체할까요?"
+          : "기존 그림과 펜 작업을 교체할까요? 글자와 도형은 유지됩니다.",
+      )
+    )
+      return;
     const before = revision;
     try {
       const layers = await Promise.all(
@@ -1151,6 +1310,7 @@ export function mountEditor(
       d.shapes.some(
         (n) =>
           !Object.hasOwn(kinds, n.kind) ||
+          !validFill(n) ||
           (n.label != null &&
             (typeof n.label !== "string" || n.label.length > 35)) ||
           ![n.x, n.y, n.u, n.v, n.width].every(Number.isFinite) ||
@@ -1161,6 +1321,7 @@ export function mountEditor(
     if (!Array.isArray(d.strokes)) throw Error();
     for (const s of d.strokes)
       if (
+        (s.erase !== undefined && typeof s.erase !== "boolean") ||
         !Array.isArray(s.points) ||
         !s.points.length ||
         !s.points.every(
@@ -1177,6 +1338,7 @@ export function mountEditor(
     for (const n of d.notes)
       if (
         ![n.x, n.y, n.size].every(Number.isFinite) ||
+        !validFill(n) ||
         typeof n.text !== "string" ||
         !n.text ||
         n.text.length > 1000 ||
@@ -1196,7 +1358,7 @@ export function mountEditor(
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
-  $("#save").onclick = () =>
+  const backup = () =>
     download(
       new Blob([JSON.stringify(doc)], { type: "application/json" }),
       ".edit.studio.json",
@@ -1204,7 +1366,7 @@ export function mountEditor(
   $("#export").onclick = () => {
     let format = "PNG";
     modal(
-      "완성본 내보내기",
+      "내보내기",
       <>
         <StudioSelect
           label="내보내기 형식"
@@ -1223,10 +1385,19 @@ export function mountEditor(
           도형·지시선·텍스트 포함
         </label>
         <p>
-          펜과 흰색 가리기는 항상 포함됩니다.
+          펜 작업은 항상 포함됩니다.
           <br />
           전체 도식 · 3200 × 1920 px
         </p>
+        <Button
+          id="backup"
+          onClick={() => {
+            backup();
+            dialog.close();
+          }}
+        >
+          편집 파일 백업 (JSON)
+        </Button>
       </>,
       "내보내기",
       () => {
@@ -1272,23 +1443,25 @@ export function mountEditor(
       "도형 추가",
       <>
         <div id="types">
-          {Object.entries(kinds).map(([key, label]) => (
-            <Button
-              key={key}
-              data-kind={key}
-              onClick={() => {
-                shapeType = key;
-                dialog.close();
-                tool("shape");
-              }}
-            >
-              {symbols[key]} {label}
-            </Button>
-          ))}
+          {Object.entries(kinds)
+            .filter(([key]) => key !== "both")
+            .map(([key, label]) => (
+              <Button
+                key={key}
+                data-kind={key}
+                onClick={() => {
+                  shapeType = key;
+                  dialog.close();
+                  tool("shape");
+                }}
+              >
+                {symbols[key]} {label}
+              </Button>
+            ))}
         </div>
         <p>
-          원하는 도형을 선택하고 작업 화면에서 끌어 그리세요. Shift를 누르면
-          정원과 정사각형으로 그릴 수 있습니다.
+          치수선에 실측을 비워 두면 양방향 화살표가 됩니다. Shift를 누른 채
+          그리면 정원이나 정사각형이 됩니다.
         </p>
       </>,
       "닫기",
@@ -1323,8 +1496,7 @@ export function mountEditor(
   }
   function shapeHit(p, n) {
     const m = 10 / scale + n.width / 2;
-    if (["rect", "oval", "button"].includes(n.kind))
-      return hit(p, shapeBounds(n), m);
+    if (closedShape(n)) return hit(p, shapeBounds(n), m);
     const dx = n.u - n.x,
       dy = n.v - n.y,
       t = clamp(
@@ -1348,6 +1520,7 @@ export function mountEditor(
       () =>
         change(() => {
           n.label = $("#length").value.trim();
+          n.kind = n.label ? "measure" : "both";
         }),
     );
     $("#length").value = n.label || "";
@@ -1402,6 +1575,10 @@ export function mountEditor(
       g.restore();
       return;
     }
+    if (n.fill && closedShape(n)) {
+      g.fillStyle = n.fill;
+      g.fill();
+    }
     g.stroke();
     g.restore();
   }
@@ -1452,6 +1629,10 @@ export function mountEditor(
         const status = await persist(
           data,
           preview.toDataURL("image/jpeg", 0.86),
+          (message) => {
+            if (!stopped && !dirty && seq === revision)
+              $("#saveState").textContent = message;
+          },
         );
         if (!stopped && seq === revision) {
           dirty = false;

@@ -2,7 +2,7 @@ import { Button } from "@base-ui/react/button";
 import { Dialog, OverlayContainer } from "../../design-system/controls.jsx";
 import Wordmark from "../../design-system/Wordmark.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Trash2, Shirt } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   legacyPlannerStorageKey,
   readStoredPlanner,
@@ -385,12 +385,9 @@ export default function Planner({
               <Studio
                 scope={storageKey}
                 getToken={studioToken}
-                folders={folders}
                 tasks={tasks}
-                folder={activeFolder}
-                initial={studio}
+                taskId={studio.task}
                 editorBack={editorBack}
-                onBack={() => navigate("planner")}
               />
             </React.Suspense>
           ) : (
@@ -450,9 +447,7 @@ export default function Planner({
                     />
 
                     <TaskBoard
-                      onStudio={(task) =>
-                        navigate("studio", { linked: true, task: task.id })
-                      }
+                      onStudio={(task) => navigate("studio", { task: task.id })}
                       tasks={visibleTasks}
                       draft={taskDraft}
                       onDraftChange={setTaskDraft}
@@ -498,14 +493,6 @@ export default function Planner({
                       </div>
                     </Dialog>
                     <div className="folder-bottom-actions">
-                      <Button
-                        type="button"
-                        className="studio-link"
-                        onClick={() => navigate("studio", { linked: true })}
-                      >
-                        <Shirt size={17} aria-hidden="true" />
-                        폴더 도식화
-                      </Button>
                       <Button
                         className="folder-delete-button"
                         type="button"

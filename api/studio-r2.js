@@ -1,5 +1,6 @@
 import { connect } from "@tursodatabase/serverless";
 import { createClerkAuthenticator } from "./_auth.js";
+import { purgedPayload, readOrDeleteProject } from "./_studio-projects.js";
 import { createObjects } from "./_studio-objects.js";
 import {
   validImage,
@@ -27,7 +28,8 @@ export function objectHandler(authenticate, getDb, getObjects) {
       const params = new URL(request.url).searchParams;
       const action = params.get("objects");
       const id = params.get("id");
-      if (!["GET", "PUT"].includes(request.method)) return reply({}, 405);
+      if (!["GET", "PUT", "DELETE"].includes(request.method))
+        return reply({}, 405);
       let body;
       if (request.method === "PUT") {
         if (!request.headers.get("content-type")?.includes("application/json"))
@@ -68,28 +70,14 @@ export function objectHandler(authenticate, getDb, getObjects) {
           throw e;
         });
       await ready;
-      if (request.method === "GET") {
-        if (!id) {
-          const rows = await db.all(
-            "SELECT id,revision FROM studio_r2_projects WHERE user_id=?",
-            user,
-          );
-          return reply(
-            rows.map((row) => ({ id: row.id, revision: Number(row.revision) })),
-          );
-        }
-        const row = await db.get(
-          "SELECT payload,revision FROM studio_r2_projects WHERE user_id=? AND id=?",
+      if (request.method !== "PUT")
+        return await readOrDeleteProject(
+          db,
+          "studio_r2_projects",
           user,
-          id,
+          request,
+          reply,
         );
-        return row
-          ? reply({
-              data: JSON.parse(row.payload),
-              revision: Number(row.revision),
-            })
-          : reply({}, 404);
-      }
       const { data, revision } = body ?? {};
       if (
         !validObjectProject(data) ||
@@ -113,11 +101,12 @@ export function objectHandler(authenticate, getDb, getObjects) {
               payload,
             )
           : await db.get(
-              "UPDATE studio_r2_projects SET payload=?, revision=revision+1 WHERE user_id=? AND id=? AND revision=? RETURNING revision",
+              "UPDATE studio_r2_projects SET payload=?, revision=revision+1 WHERE user_id=? AND id=? AND revision=? AND payload<>? RETURNING revision",
               payload,
               user,
               id,
               revision,
+              purgedPayload,
             );
       return row ? reply({ revision: Number(row.revision) }) : reply({}, 409);
     } catch {
