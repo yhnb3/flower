@@ -135,7 +135,7 @@
 .sheet {
   display: grid;
   flex: 1 0 auto;
-  grid-template-columns: minmax(220px, 1.85fr) repeat(7, minmax(0, 1fr));
+  grid-template-columns: clamp(220px, 21%, 280px) repeat(5, minmax(0, 1fr));
   gap: clamp(5px, 0.65vw, 12px);
 }
 .sheet aside,
@@ -190,6 +190,21 @@
   background: var(--today-bg, var(--paper-deep));
   color: var(--today-ink, var(--accent-ink));
   font-weight: 800;
+}
+.weekend-records {
+  padding-inline: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.weekend-records summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 4px;
+}
+.weekend-records p {
+  margin: 2px 0 6px;
+  white-space: pre-wrap;
 }
 .reminders {
   --tint: var(--reminder-tint, var(--paper-deep));
@@ -350,7 +365,7 @@
   }
   .picker {
     display: grid;
-    grid-template-columns: repeat(8, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 3px;
     margin-bottom: 12px;
   }
@@ -386,6 +401,9 @@
   }
   .calendar button {
     line-height: 36px;
+  }
+  .weekend-records + .notes textarea {
+    height: 54px;
   }
   .checklist {
     --row-height: 44px;

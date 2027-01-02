@@ -10,7 +10,16 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { weekdays, pad, dayOf, keyOf, shift, monday } from "./week.js";
+import {
+  weekdays,
+  workdays,
+  workdayOnOrAfter,
+  pad,
+  dayOf,
+  keyOf,
+  shift,
+  monday,
+} from "./week.js";
 import { useReminders, useWeekData, useWeeklySync } from "./useWeeklyData.js";
 import {
   ConflictDialog,
@@ -21,34 +30,38 @@ import { draftKey, memoKey, taskKey } from "./merge.js";
 import "../styles.css";
 import "./weekly.css";
 
-const colors = [
-  "#ffc2cc",
-  "#ffdacc",
-  "#ffe7c2",
-  "#fcf0ae",
-  "#dbedc7",
-  "#cce8f8",
-  "#e0d7f9",
-];
+const colors = ["#ffc2cc", "#ffdacc", "#ffe7c2", "#fcf0ae", "#dbedc7"];
 const display = (date) => date.getMonth() + 1 + "월 " + date.getDate() + "일";
+const calendarDays = [weekdays.at(-1), ...weekdays.slice(0, -1)];
+const sunday = (date) => shift(date, -date.getDay());
 
 function Calendar({ start, go, today }) {
   const month = shift(start, 3);
-  const first = monday(new Date(month.getFullYear(), month.getMonth(), 1));
-  const currentWeek = monday(today);
+  const firstInMonth = sunday(
+    new Date(month.getFullYear(), month.getMonth(), 1),
+  );
+  const currentWeek = sunday(today);
+  // Keep the real weekend visible if the upcoming workweek starts a new month.
+  const first =
+    currentWeek < firstInMonth && +start === +monday(workdayOnOrAfter(today))
+      ? currentWeek
+      : firstInMonth;
   return (
     <section className="calendar">
       <h3>
         {month.getFullYear()}년 {month.getMonth() + 1}월
       </h3>
       <div>
-        {weekdays.map((day) => (
+        {calendarDays.map((day) => (
           <span key={day}>{day}</span>
         ))}
       </div>
       {Array.from({ length: 6 }, (_, i) => {
         const week = shift(first, i * 7);
-        if (i && week.getMonth() !== month.getMonth()) return null;
+        if (week > firstInMonth && week.getMonth() !== month.getMonth())
+          return null;
+        // Each Sunday–Saturday row opens the Monday in that row.
+        const plannerStart = shift(week, 1);
         const thisWeek = +week === +currentWeek;
         return (
           <button
@@ -58,16 +71,16 @@ function Calendar({ start, go, today }) {
               " 주로 이동" +
               (thisWeek ? ", 오늘 " + display(today) : "")
             }
-            aria-pressed={+week === +start}
-            onClick={() => go(week)}
+            aria-pressed={+plannerStart === +start}
+            onClick={() => go(plannerStart)}
           >
-            {weekdays.map((day, j) => {
+            {calendarDays.map((day, j) => {
               const date = shift(week, j);
               return (
                 <span
                   key={day}
                   aria-current={
-                    thisWeek && j === dayOf(today) ? "date" : undefined
+                    thisWeek && j === today.getDay() ? "date" : undefined
                   }
                   className={
                     date.getMonth() !== month.getMonth() ? "outside" : ""
@@ -244,6 +257,31 @@ function Notes({ dateKey, day = "", data, change }) {
   );
 }
 
+function WeekendRecords({ data }) {
+  const days = weekdays.slice(workdays.length).filter((day) => {
+    const { items, draft } = data.lists[day];
+    return items.length || draft || data[day + "memo"];
+  });
+  if (!days.length) return null;
+  return (
+    <details className="weekend-records">
+      <summary>주말 기록</summary>
+      {days.map((day) => (
+        <div key={day}>
+          <strong>{day}요일</strong>
+          {data.lists[day].items.map((item) => (
+            <p key={item.id}>
+              {item.done ? "완료" : "미완료"} · {item.title}
+            </p>
+          ))}
+          {data.lists[day].draft && <p>초안 · {data.lists[day].draft}</p>}
+          {data[day + "memo"] && <p>메모 · {data[day + "memo"]}</p>}
+        </div>
+      ))}
+    </details>
+  );
+}
+
 function Sheet({ start, go, selected, today, reminders, session }) {
   const dateKey = keyOf(start);
   const { data, save, error, carryError } = useWeekData(
@@ -267,7 +305,7 @@ function Sheet({ start, go, selected, today, reminders, session }) {
     <>
       {carryError && (
         <p role="alert">
-          일부 할 일을 오늘로 옮기지 못했어요. 브라우저 저장 공간을 확인하고
+          일부 할 일을 이월하지 못했어요. 브라우저 저장 공간을 확인하고
           새로고침해 주세요.
         </p>
       )}
@@ -301,9 +339,10 @@ function Sheet({ start, go, selected, today, reminders, session }) {
               </p>
             )}
           </section>
+          <WeekendRecords data={data} />
           <Notes dateKey={dateKey} data={data} change={change} />
         </aside>
-        {weekdays.map((day, i) => {
+        {workdays.map((day, i) => {
           const date = shift(start, i);
           const label = day + "요일";
           return (
@@ -366,16 +405,23 @@ function WeeklyStatus({ session, sync }) {
 
 function useWeekNavigation() {
   const [today, setToday] = useState(() => new Date());
-  const [start, go] = useState(() => monday(today));
-  const [selected, select] = useState(() => dayOf(today));
+  const workday = workdayOnOrAfter(today);
+  const [start, go] = useState(() => monday(workday));
+  const [selected, select] = useState(() => dayOf(workday));
   const todayIndex = +start === +monday(today) ? dayOf(today) : -1;
+  const workdayIndex = +start === +monday(workday) ? dayOf(workday) : -1;
+  function showCurrent() {
+    go(monday(workday));
+    select(dayOf(workday));
+  }
   useEffect(() => {
     function refreshDate() {
       const now = new Date();
       if (keyOf(now) === keyOf(today)) return;
-      if (todayIndex !== -1) {
-        go(monday(now));
-        if (selected === todayIndex) select(dayOf(now));
+      if (workdayIndex !== -1) {
+        const next = workdayOnOrAfter(now);
+        go(monday(next));
+        if (selected === workdayIndex) select(dayOf(next));
       }
       setToday(now);
     }
@@ -395,8 +441,8 @@ function useWeekNavigation() {
       document.removeEventListener("visibilitychange", refreshDate);
       window.removeEventListener("pageshow", refreshDate);
     };
-  }, [today, todayIndex, selected]);
-  return { today, start, go, selected, select, todayIndex };
+  }, [today, workdayIndex, selected]);
+  return { today, start, go, selected, select, todayIndex, showCurrent };
 }
 
 export default function Weekly({
@@ -410,9 +456,9 @@ export default function Weekly({
   const reminders = useReminders(session);
   const [reviewId, review] = useState(null);
   const conflicts = sync?.data?.conflicts ?? [];
-  const { today, start, go, selected, select, todayIndex } =
+  const { today, start, go, selected, select, todayIndex, showCurrent } =
     useWeekNavigation();
-  const end = shift(start, 6);
+  const end = shift(start, workdays.length - 1);
   return (
     <main className="app-shell weekly" data-theme={theme}>
       <div className="weekly-toolbar">
@@ -486,14 +532,7 @@ export default function Weekly({
                 >
                   <ChevronLeft size={18} />
                 </button>
-                <button
-                  onClick={() => {
-                    go(monday(today));
-                    select(dayOf(today));
-                  }}
-                >
-                  이번 주
-                </button>
+                <button onClick={showCurrent}>이번 주</button>
                 <button
                   aria-label="다음 주"
                   onClick={() => go(shift(start, 7))}
@@ -503,7 +542,7 @@ export default function Weekly({
               </div>
             </header>
             <div className="picker">
-              {["주간", ...weekdays].map((day, i) => (
+              {["주간", ...workdays].map((day, i) => (
                 <button
                   key={day}
                   style={{ "--tint": colors[i - 1] ?? "#eee9ef" }}

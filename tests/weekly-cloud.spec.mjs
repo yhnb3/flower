@@ -252,9 +252,14 @@ try {
   assert.ok(row.payload.includes("전환 직전"));
   await first.getByLabel("화요일 새 할 일").press("Enter");
   await first.getByText("동기화됨", { exact: true }).waitFor();
-  const nextWeek = await device(1366, "2027-01-11");
+  const nextWeek = await device(1366, "2027-01-09");
   const carried = nextWeek.getByLabel("월요일 할 일 1", { exact: true });
   assert.equal(await carried.inputValue(), "초안");
+  assert.equal(await nextWeek.locator(".day").count(), 5);
+  assert.equal(
+    await nextWeek.locator('.calendar [aria-current="date"]').innerText(),
+    "9",
+  );
   await nextWeek.getByText("동기화됨", { exact: true }).waitFor();
   const { weeks } = JSON.parse(row.payload);
   assert.equal(weeks["2027-01-04"].lists.화.items.length, 0);

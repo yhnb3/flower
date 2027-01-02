@@ -5,6 +5,7 @@ import { carryForward, readLists } from "../src/weekly/week.js";
 const prefix = "hwa-weekly-preview:v1:";
 const previous = prefix + "2026-12-21";
 const current = prefix + "2026-12-28";
+const next = prefix + "2027-01-04";
 const today = new Date(2027, 0, 1, 0, 1);
 function memoryStorage(entries) {
   const records = new Map(
@@ -116,4 +117,59 @@ test("a stale copy cannot reopen a task completed before the next midnight", () 
   carryForward(storage, new Date(2027, 0, 2));
   assert.deepEqual(storage.read(current), week);
   assert.equal(storage.read(previous).lists.월.items.length, 0);
+});
+
+test("Friday rolls straight into Monday, preserving weekend history and Monday plans", () => {
+  const week = readLists({
+    금9: "견적",
+    금10: "확인",
+    금10done: true,
+    토11: "기존 이월",
+    일8: "완료한 주말 일정",
+    일8done: true,
+    일memo: "주말 기록",
+  });
+  week.lists.토.draft = "작성 중";
+  const storage = memoryStorage({
+    [current]: week,
+    [next]: { 월7: "기존 약속", 화7: "다음 날", memo: "다음 주 메모" },
+  });
+  assert.equal(
+    carryForward(storage, new Date(2027, 0, 1, 23, 59)).saved.size,
+    0,
+  );
+  const saturday = carryForward(storage, new Date(2027, 0, 2));
+  assert.deepEqual([...saturday.saved.keys()], [next, current]);
+  const monday = storage.read(next);
+  assert.deepEqual(
+    monday.lists.월.items.map((task) => task.title),
+    ["기존 약속", "견적", "기존 이월"],
+  );
+  assert.equal(monday.memo, "다음 주 메모");
+  assert.equal(monday.lists.화.items[0].title, "다음 날");
+  const old = storage.read(current);
+  assert.deepEqual(old.lists.금.items, [week.lists.금.items[1]]);
+  assert.deepEqual(old.lists.토, { items: [], draft: "작성 중" });
+  assert.deepEqual(old.lists.일, week.lists.일);
+  assert.equal(old.일memo, "주말 기록");
+  for (const day of [2, 3, 4]) {
+    assert.equal(carryForward(storage, new Date(2027, 0, day)).saved.size, 0);
+    assert.deepEqual(storage.read(next), monday);
+  }
+});
+
+test("a failed Monday write never clears Friday or overwrites a broken destination", () => {
+  const storage = memoryStorage({ [current]: { 금8: "배송" } });
+  const sunday = new Date(2027, 0, 3);
+  storage.setItem(next, "{");
+  assert.throws(() => carryForward(storage, sunday));
+  assert.equal(storage.getItem(next), "{");
+  storage.setItem(next, "{}");
+  const write = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === next) throw new Error("quota");
+    write(key, value);
+  };
+  assert.throws(() => carryForward(storage, sunday), /quota/);
+  assert.deepEqual(storage.read(current), { 금8: "배송" });
 });

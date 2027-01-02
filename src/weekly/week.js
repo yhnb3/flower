@@ -1,5 +1,7 @@
 import { weekdays, isWeekDate } from "../../shared/weekly-contract.js";
 export { weekdays };
+// Keep the seven-day storage format so older records and backups round-trip.
+export const workdays = weekdays.slice(0, 5);
 export const pad = (n) => String(n).padStart(2, "0");
 export const keyOf = (date) =>
   [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join("-");
@@ -7,6 +9,10 @@ export const dayOf = (date) => (date.getDay() + 6) % 7;
 export const shift = (date, n) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + n, 12);
 export const monday = (date) => shift(date, -dayOf(date));
+export function workdayOnOrAfter(date) {
+  const index = dayOf(date);
+  return index < workdays.length ? date : shift(date, weekdays.length - index);
+}
 
 // Convert the old six weekly rows and hourly entries in memory on first load.
 function convertRows(stored) {
@@ -75,10 +81,11 @@ function loadWeek(storage, key) {
 
 // Return only changed weeks. Account sync commits them together in one revision.
 export function moveTasks(weeks, today) {
-  const currentKey = keyOf(monday(today));
+  const target = workdayOnOrAfter(today);
+  const currentKey = keyOf(monday(target));
   const current = structuredClone(weeks[currentKey] ?? emptyWeek());
-  const todayIndex = dayOf(today);
-  const destination = current.lists[weekdays[todayIndex]].items;
+  const targetIndex = dayOf(target);
+  const destination = current.lists[workdays[targetIndex]].items;
   const earlier = Object.keys(weeks)
     .filter((date) => date < currentKey)
     .sort();
@@ -86,7 +93,7 @@ export function moveTasks(weeks, today) {
   const pending = new Map();
   for (const key of [...earlier, currentKey]) {
     const week = key === currentKey ? current : structuredClone(weeks[key]);
-    const days = key === currentKey ? weekdays.slice(0, todayIndex) : weekdays;
+    const days = key === currentKey ? workdays.slice(0, targetIndex) : weekdays;
     for (const day of days) {
       const list = week.lists[day];
       const remaining = [];
@@ -118,14 +125,14 @@ export function moveTasks(weeks, today) {
 }
 
 export function carryForward(storage, today) {
-  const current = keyOf(monday(today));
+  const destination = keyOf(monday(workdayOnOrAfter(today)));
   const weeks = {};
   let failed = false;
   for (const date of previewDates(storage)) {
-    if (date > current) continue;
+    if (date > destination) continue;
     const week = loadWeek(storage, previewPrefix + date);
     if (week) weeks[date] = week;
-    else if (date === current) throw new Error("Invalid current week");
+    else if (date === destination) throw new Error("Invalid destination week");
     else failed = true;
   }
   const saved = new Map();
@@ -136,7 +143,7 @@ export function carryForward(storage, today) {
       storage.setItem(key, JSON.stringify(week));
       saved.set(key, week);
     } catch (error) {
-      if (date === current) throw error;
+      if (date === destination) throw error;
       failed = true;
     }
   }

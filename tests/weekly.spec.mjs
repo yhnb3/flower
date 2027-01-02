@@ -52,7 +52,30 @@ try {
     );
   };
   const today = page.locator('.calendar [aria-current="date"]');
+  const selectedWeek = page.locator('.calendar [aria-pressed="true"]');
   assert.equal(await today.innerText(), "31");
+  assert.equal(
+    await page.locator(".heading h2").innerText(),
+    "2026년 12월 28일 – 1월 1일",
+  );
+  assert.deepEqual(
+    await page.locator(".calendar > div span").allTextContents(),
+    [..."일월화수목금토"],
+  );
+  assert.deepEqual(await selectedWeek.locator("span").allTextContents(), [
+    "27",
+    "28",
+    "29",
+    "30",
+    "31",
+    "1",
+    "2",
+  ]);
+  assert.equal(await page.locator(".day").count(), 5);
+  assert.ok((await page.locator(".day").first().boundingBox()).width > 170);
+  assert.equal(await page.locator(".picker button").count(), 6);
+  assert.equal(await page.getByLabel(/[토일]요일 (새 할 일|메모)/).count(), 0);
+  assert.equal(await page.locator(".weekend-records").count(), 0);
   await expectFullHeight();
   await button("이전 주").click();
   assert.equal(await page.getByLabel(/요일 새 할 일/).count(), 0);
@@ -114,6 +137,9 @@ try {
         ...data,
         화22: "독서",
         화6: "아침 운동",
+        토8: "주말 보관",
+        토8done: true,
+        일memo: "주말 메모",
         task5: "장보기",
         task5done: true,
         priority0: "서류 제출",
@@ -128,7 +154,7 @@ try {
   assert.equal(await field("금요일 할 일 1").inputValue(), "아침 운동");
   assert.equal(await field("금요일 할 일 2").inputValue(), "독서");
   assert.equal(await page.locator("aside > section").count(), 3);
-  assert.equal(await page.locator(".day > header + .checklist").count(), 7);
+  assert.equal(await page.locator(".day > header + .checklist").count(), 5);
   assert.equal(await page.getByText(/우선순위|이번 주 할 일|습관/).count(), 0);
   assert.equal(await page.getByLabel(/우선순위|주간 새 할 일|습관/).count(), 0);
   assert.equal(await page.getByText(/^\d\d:00$/).count(), 0);
@@ -143,28 +169,30 @@ try {
   await field("잊지 말 것 항목 1").fill("최종 견적 확인");
   await field("잊지 말 것 항목 1 완료").check();
 
-  const saturdayDraft = field("토요일 새 할 일");
-  await saturdayDraft.click();
-  await expectBorderlessFocus("토요일 새 할 일");
-  await saturdayDraft.fill("   ");
-  await saturdayDraft.press("Enter");
-  assert.equal(await field("토요일 할 일 1").count(), 0);
-  await saturdayDraft.fill("회의");
-  await saturdayDraft.press("Enter");
-  await expectBorderlessFocus("토요일 새 할 일");
-  await field("토요일 할 일 1").fill("팀 회의");
-  await expectBorderlessFocus("토요일 할 일 1");
-  await field("토요일 할 일 1 완료").check();
-  await saturdayDraft.fill("긴할일".repeat(15));
-  await button("토요일 할 일 추가").click();
+  const fridayDraft = field("금요일 새 할 일");
+  await fridayDraft.click();
+  await expectBorderlessFocus("금요일 새 할 일");
+  await fridayDraft.fill("   ");
+  await fridayDraft.press("Enter");
+  assert.equal(await field("금요일 할 일 3").count(), 0);
+  await fridayDraft.fill("회의");
+  await fridayDraft.press("Enter");
+  await expectBorderlessFocus("금요일 새 할 일");
+  await field("금요일 할 일 3").fill("팀 회의");
+  await expectBorderlessFocus("금요일 할 일 3");
+  await field("금요일 할 일 3 완료").check();
+  await fridayDraft.fill("긴할일".repeat(15));
+  await button("금요일 할 일 추가").click();
   assert.ok(
-    await field("토요일 할 일 2").evaluate(
+    await field("금요일 할 일 4").evaluate(
       (el) => el.scrollHeight <= el.clientHeight + 1,
     ),
   );
   await fits();
-  assert.equal(await page.locator(".day:visible").count(), 7);
+  assert.equal(await page.locator(".day:visible").count(), 5);
   await button("다음 주").click();
+  assert.equal(await page.getByLabel(/요일 새 할 일/).count(), 5);
+  assert.equal(await page.getByLabel(/[토일]요일 새 할 일/).count(), 0);
   assert.equal(await field("잊지 말 것 항목 1").inputValue(), "최종 견적 확인");
   assert.ok(await field("잊지 말 것 항목 1 완료").isChecked());
   await button("잊지 말 것 항목 1 삭제").click();
@@ -174,13 +202,13 @@ try {
   await mondayDraft.fill("다음 주 일정");
   await mondayDraft.press("Enter");
   await button("이전 주").click();
-  assert.equal(await field("토요일 할 일 1").inputValue(), "팀 회의");
+  assert.equal(await field("금요일 할 일 3").inputValue(), "팀 회의");
   assert.equal(await field("금요일 할 일 2").inputValue(), "독서");
   await button("금요일 할 일 1 삭제").click();
   await page.reload({ waitUntil: "load" });
   assert.equal(await field("금요일 할 일 1").inputValue(), "독서");
-  assert.equal(await field("토요일 할 일 2").inputValue(), "긴할일".repeat(15));
-  assert.equal(await field("금요일 할 일 2").count(), 0);
+  assert.equal(await field("금요일 할 일 3").inputValue(), "긴할일".repeat(15));
+  assert.equal(await field("금요일 할 일 4").count(), 0);
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("hwa-weekly-preview:v1:2026-12-28")),
   );
@@ -212,13 +240,13 @@ try {
   assert.equal(await page.locator(".day:visible").count(), 1);
   assert.equal(await mondayDraft.count(), 0);
   assert.equal(await button("월요일 할 일 추가").count(), 0);
-  await page.locator(".picker button").nth(6).click();
-  assert.equal(await field("토요일 할 일 1").inputValue(), "팀 회의");
-  assert.ok(await field("토요일 할 일 1 완료").isChecked());
-  await button("토요일 할 일 2 삭제").click();
-  await saturdayDraft.fill("산책");
-  await button("토요일 할 일 추가").click();
-  assert.equal(await field("토요일 할 일 2").inputValue(), "산책");
+  await page.locator(".picker button").nth(5).click();
+  assert.equal(await field("금요일 할 일 2").inputValue(), "팀 회의");
+  assert.ok(await field("금요일 할 일 2 완료").isChecked());
+  await button("금요일 할 일 3 삭제").click();
+  await fridayDraft.fill("산책");
+  await button("금요일 할 일 추가").click();
+  assert.equal(await field("금요일 할 일 3").inputValue(), "산책");
   await page.locator(".picker button").nth(1).click();
   await field("월요일 메모").fill("긴메모".repeat(100));
   await expectBorderlessFocus("월요일 메모");
@@ -235,24 +263,51 @@ try {
       (el) => el.getBoundingClientRect().bottom <= innerHeight + 1,
     ),
   );
-  // Simulate returning on Monday after the weekend.
+  // Friday ends. Saturday and Sunday open next Monday without marking it as today.
   await button("이번 주").click();
-  await page.clock.fastForward(3 * 24 * 60 * 60 * 1000);
+  const oneDay = 24 * 60 * 60 * 1000;
+  await page.clock.fastForward(oneDay);
   await field("월요일 할 일 3").waitFor();
+  const activeDate = page.locator('.picker [aria-pressed="true"] strong');
+  assert.equal(await activeDate.innerText(), "4");
+  assert.equal(await page.locator('.picker [aria-current="date"]').count(), 0);
+  assert.equal(await today.textContent(), "2");
   assert.equal(await field("월요일 할 일 1").inputValue(), "다음 주 일정");
   assert.equal(await field("월요일 할 일 2").inputValue(), "독서");
   assert.equal(await field("월요일 할 일 3").inputValue(), "산책");
   await page.reload({ waitUntil: "load" });
+  assert.equal(await activeDate.innerText(), "4");
+  await button("이전 주").click();
+  assert.equal(await field("금요일 할 일 1").inputValue(), "팀 회의");
+  assert.equal(await field("금요일 할 일 2").count(), 0);
+  assert.equal(await field("금요일 새 할 일").count(), 0);
+  assert.equal(await field("월요일 메모").inputValue(), "긴메모".repeat(100));
+  await button("주간").click();
+  await page.getByText("주말 기록", { exact: true }).click();
+  assert.ok(await page.getByText("완료 · 주말 보관").isVisible());
+  assert.ok(await page.getByText("메모 · 주말 메모").isVisible());
+  await page.locator(".picker button").nth(5).click();
+  await button("금요일 할 일 1 삭제").click();
+  assert.equal(await field("금요일 할 일 1").count(), 0);
+  await button("이번 주").click();
+  assert.equal(await activeDate.innerText(), "4");
+  await page.clock.fastForward(oneDay);
+  await page
+    .getByRole("button", { name: /오늘 1월 3일/, includeHidden: true })
+    .waitFor({ state: "attached" });
+  assert.equal(await today.textContent(), "3");
+  assert.equal(
+    await selectedWeek.locator("span").first().getAttribute("aria-current"),
+    "date",
+  );
+  assert.equal(await activeDate.innerText(), "4");
+  await page.clock.fastForward(oneDay);
+  assert.equal(
+    await page.locator('.picker [aria-current="date"]').innerText(),
+    "4",
+  );
   assert.equal(await field("월요일 할 일 3").inputValue(), "산책");
   assert.equal(await field("월요일 할 일 4").count(), 0);
-  await button("이전 주").click();
-  assert.equal(await field("토요일 할 일 1").inputValue(), "팀 회의");
-  assert.equal(await field("토요일 할 일 2").count(), 0);
-  assert.equal(await field("토요일 새 할 일").count(), 0);
-  assert.equal(await field("월요일 메모").inputValue(), "긴메모".repeat(100));
-  await page.locator(".picker button").nth(6).click();
-  await button("토요일 할 일 1 삭제").click();
-  assert.equal(await field("토요일 할 일 1").count(), 0);
   // The browser can resume before the scheduled midnight refresh fires.
   await button("이번 주").click();
   await mondayDraft.fill("자정 직전 초안");
@@ -267,6 +322,35 @@ try {
       ),
     ),
     [],
+  );
+  // A Monday on the first of the month must not hide the actual weekend.
+  await page.clock.setSystemTime(new Date("2027-01-30T09:00:00+09:00"));
+  await page.reload({ waitUntil: "load" });
+  assert.equal(await activeDate.innerText(), "1");
+  await button("주간").click();
+  assert.equal(await today.innerText(), "30");
+  assert.deepEqual(await selectedWeek.locator("span").allTextContents(), [
+    "31",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+  ]);
+  await today.click();
+  assert.equal(
+    await page.locator(".heading h2").innerText(),
+    "2027년 1월 25일 – 1월 29일",
+  );
+  assert.equal(
+    await selectedWeek.locator("span").last().getAttribute("aria-current"),
+    "date",
+  );
+  await page.locator(".calendar button").last().locator("span").first().click();
+  assert.equal(
+    await page.locator(".heading h2").innerText(),
+    "2027년 2월 1일 – 2월 5일",
   );
   await page.getByText("기존 플래너").click();
   await field("새 할 일").waitFor();

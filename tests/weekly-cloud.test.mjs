@@ -262,7 +262,7 @@ test("concurrent completion, title, reminders, different weeks and rollover merg
   assert.equal(reminders.items.length, 2);
 });
 
-test("simultaneous rollover moves an item only once, including a concurrent title edit", async (t) => {
+test("Saturday and Sunday devices roll over to Monday only once, including a concurrent title edit", async (t) => {
   const { connect } = setup(t);
   const a = connect("roll"),
     b = connect("roll");
@@ -273,7 +273,8 @@ test("simultaneous rollover moves an item only once, including a concurrent titl
   const local = record();
   local.weeks["2026-12-28"].lists.월.items[1].title = "택배";
   b.edit(local);
-  for (const s of [a, b]) s.rollover(new Date(2027, 0, 4));
+  a.rollover(new Date(2027, 0, 2));
+  b.rollover(new Date(2027, 0, 3));
   await Promise.all([a.flush(), b.flush()]);
   const c = connect("roll");
   await c.open();
