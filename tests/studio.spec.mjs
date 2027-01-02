@@ -131,8 +131,43 @@ try {
     canvas.x + canvas.width / 4,
     canvas.y + canvas.height / 2,
   );
+  // Unlocking a template exposes the largest set of editing actions.
+  await click("잠금 해제");
+  const actions = p.locator("#actions");
+  await actions.getByRole("button", { name: "삭제" }).waitFor();
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [844, 390],
+    [768, 960],
+    [1024, 650],
+    [1440, 900],
+  ]) {
+    await p.setViewportSize({ width, height });
+    const clipped = await actions.evaluate((panel) => {
+      const area = panel.getBoundingClientRect();
+      return [...panel.querySelectorAll("button")]
+        .filter((button) => {
+          const rect = button.getBoundingClientRect();
+          return (
+            !rect.width ||
+            rect.height < 44 ||
+            rect.left < Math.max(area.left, 0) - 1 ||
+            rect.top < Math.max(area.top, 0) - 1 ||
+            rect.right > Math.min(area.right, innerWidth) + 1 ||
+            rect.bottom > Math.min(area.bottom, innerHeight) + 1
+          );
+        })
+        .map((button) => button.textContent);
+    });
+    assert.deepEqual(clipped, [], `Clipped tool buttons at ${width}×${height}`);
+  }
+  await p.setViewportSize({ width: 320, height: 640 });
+  await click("잠그기");
   await click("색상표");
-  await p.getByRole("button", { name: "#9FB4C8" }).click();
+  const swatch = p.getByRole("button", { name: "#9FB4C8" });
+  await swatch.click();
+  assert.equal(await swatch.getAttribute("aria-pressed"), "true");
   await click("색상 적용");
   assert.equal(
     JSON.parse(await download("#save")).colorway.toLowerCase(),

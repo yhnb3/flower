@@ -2,6 +2,8 @@ import React from "react";
 import { Button } from "@base-ui/react/button";
 import { Input } from "@base-ui/react/input";
 import {
+  ArrowLeft,
+  Columns2,
   Pencil,
   Undo2,
   Redo2,
@@ -23,6 +25,7 @@ import {
 } from "lucide-react";
 import css from "./editor.css?raw";
 import selectCss from "./select.css?raw";
+import buttonCss from "./buttons.css?raw";
 
 const modes = [
   ["select", "선택", MousePointer2],
@@ -38,27 +41,33 @@ const modes = [
 export default React.memo(function EditorSurface() {
   return (
     <>
-      <style>{css + selectCss}</style>
+      <style>{css + selectCss + buttonCss}</style>
       <header>
         <Button id="back" title="작업실로 돌아가기">
-          ← 작업실
+          <ArrowLeft aria-hidden="true" /> 작업실
         </Button>
         <Button id="title" aria-label="작업 이름 변경">
           <span />
           <Pencil />
         </Button>
-        <Button className="push" id="undo" title="실행 취소">
-          <Undo2 />
-        </Button>
-        <Button id="redo" title="다시 실행">
-          <Redo2 />
-        </Button>
-        <i className="sep" />
-        <Button id="save" aria-label="저장">
+        <div className="group push">
+          <Button id="undo" title="실행 취소">
+            <Undo2 />
+          </Button>
+          <Button id="redo" title="다시 실행">
+            <Redo2 />
+          </Button>
+        </div>
+        <Button id="save" aria-label="저장" title="저장">
           <Save />
           <span>저장</span>
         </Button>
-        <Button id="export" className="dark" aria-label="내보내기">
+        <Button
+          id="export"
+          className="dark"
+          aria-label="내보내기"
+          title="내보내기"
+        >
           <Upload />
           <span>내보내기</span>
         </Button>
@@ -69,7 +78,9 @@ export default React.memo(function EditorSurface() {
             <ImagePlus />
             그림 불러오기
           </Button>
-          <Button id="pair">앞뒷면</Button>
+          <Button id="pair" title="앞뒷면 함께 불러오기">
+            <Columns2 aria-hidden="true" /> 앞뒷면
+          </Button>
         </div>
         <div className="group" id="zoom">
           <Button id="minus" title="축소">

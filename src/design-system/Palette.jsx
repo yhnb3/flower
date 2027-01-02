@@ -1,6 +1,7 @@
 import { Input } from "@base-ui/react/input";
 import { Button } from "@base-ui/react/button";
 import React, { useState } from "react";
+import { Check } from "lucide-react";
 import {
   ColorArea,
   ColorSlider,
@@ -47,9 +48,12 @@ export default function Palette({ initial, apply }) {
           <Button
             key={c}
             aria-label={c}
+            aria-pressed={hex.toUpperCase() === c}
             style={{ background: c }}
             onClick={() => setColor(parseColor(c).toFormat("hsb"))}
-          />
+          >
+            {hex.toUpperCase() === c && <Check aria-hidden="true" />}
+          </Button>
         ))}
       </div>
       <div className="row">

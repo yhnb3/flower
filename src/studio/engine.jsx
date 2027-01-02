@@ -396,7 +396,7 @@ export function mountEditor(
         }
       }
       if (!n.locked) action("삭제", remove, "danger");
-      action("완료", () => tool("select"));
+      action("완료", () => tool("select"), "dark");
     } else if (["pen", "erase"].includes(mode)) {
       const pen = mode === "pen";
       hint(pen ? "펜 굵기" : "흰색 가리기");

@@ -16,8 +16,10 @@ import {
   Copy,
   Trash2,
   RotateCcw,
+  RefreshCw,
 } from "lucide-react";
 import "./studio.css";
+import "./buttons.css";
 import { createWorkspace } from "./workspace.js";
 import { uid } from "./storage.js";
 const projectKey = (x) => x.source + ":" + x.id;
@@ -303,6 +305,7 @@ export default function Studio({
         <div className="studio-tools">
           {getToken && (
             <Button disabled={loading} onClick={load}>
+              <RefreshCw aria-hidden="true" />
               동기화
             </Button>
           )}
@@ -504,7 +507,10 @@ export default function Studio({
                       <Copy aria-hidden="true" />
                       복제
                     </Button>
-                    <Button onClick={() => update(x, { deleted: true })}>
+                    <Button
+                      className="danger"
+                      onClick={() => update(x, { deleted: true })}
+                    >
                       <Trash2 aria-hidden="true" />
                       휴지통으로
                     </Button>
